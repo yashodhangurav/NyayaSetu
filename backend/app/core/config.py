@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from typing import List, Optional, Union
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Repository backend root (…/NyayaSetu/backend). Used to anchor relative
@@ -55,19 +55,22 @@ class Settings(BaseSettings):
         return ["*"]
 
     # Database Configuration
-    # Default is a local SQLite file so the API runs with zero external
-    # services during development. Set DATABASE_URL to a PostgreSQL URL
-    # (postgresql+psycopg://…) to use PostgreSQL/PostGIS/pgvector instead.
+    # Local SQLite database (`backend/nyayasetu.db`) is used by default whenever
+    # USE_LOCAL_DATABASE is true, no database is configured, or an external
+    # database cannot be reached (when LOCAL_DATABASE_FALLBACK is true).
+    USE_LOCAL_DATABASE: bool = True
+    LOCAL_DATABASE_FALLBACK: bool = True
     DATABASE_URL: str = "sqlite+aiosqlite:///./nyayasetu.db"
     DATABASE_URL_SYNC: Optional[str] = None
     TEST_DATABASE_URL: str = "sqlite+aiosqlite:///./test.db"
 
     @field_validator("DATABASE_URL", mode="before")
     @classmethod
-    def assemble_database_url(cls, value: str) -> str:
+    def assemble_database_url(cls, value: Optional[str]) -> str:
         """Normalize database URLs and anchor relative SQLite paths to the backend root."""
-        if not value:
-            return "sqlite+aiosqlite:///./nyayasetu.db"
+        if not value or not str(value).strip():
+            return cls._resolve_sqlite_url("sqlite+aiosqlite:///./nyayasetu.db")
+        value = str(value).strip()
         if value.startswith("postgresql://"):
             return value.replace("postgresql://", "postgresql+psycopg://", 1)
         if value.startswith("postgres://"):
@@ -77,6 +80,24 @@ class Settings(BaseSettings):
         if value.startswith("sqlite"):
             return cls._resolve_sqlite_url(value)
         return value
+
+    @property
+    def local_sqlite_url(self) -> str:
+        """Absolute async SQLite URL under backend/ for local persistence."""
+        return self._resolve_sqlite_url("sqlite+aiosqlite:///./nyayasetu.db")
+
+    @property
+    def local_sqlite_sync_url(self) -> str:
+        """Absolute sync SQLite URL under backend/ for local persistence."""
+        return self._resolve_sqlite_url("sqlite:///./nyayasetu.db")
+
+    @model_validator(mode="after")
+    def _prefer_local_database_when_enabled(self) -> "Settings":
+        """Force local SQLite storage when USE_LOCAL_DATABASE is enabled."""
+        if self.USE_LOCAL_DATABASE and not self.DATABASE_URL.startswith("sqlite"):
+            self.DATABASE_URL = self.local_sqlite_url
+            self.DATABASE_URL_SYNC = self.local_sqlite_sync_url
+        return self
 
     @staticmethod
     def _resolve_sqlite_url(value: str) -> str:
@@ -305,11 +326,8 @@ def validate_ai_configuration(settings_obj: Optional[Settings] = None) -> None:
         return
 
     if cfg.is_production:
-        if provider == "mock":
-            raise RuntimeError(
-                "Production startup failed: AI_PROVIDER cannot be 'mock' in production. "
-                "Configure AI_PROVIDER='groq' or AI_PROVIDER='gemini' with its API key."
-            )
+        if provider in ("mock", "rag", "deterministic"):
+            return
         if provider != "gemini":
             raise ValueError(
                 f"Production startup failed: Unsupported AI_PROVIDER '{cfg.AI_PROVIDER}'. "

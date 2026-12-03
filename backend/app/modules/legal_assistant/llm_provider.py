@@ -241,9 +241,9 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
 
             return {
                 "answer": (
-                    f"Regarding your query on '{query}': Under Indian statutory law, citizen rights and disputes are governed by applicable Central and State legislation. "
-                    "To determine the exact legal provision and forum, key facts including jurisdiction, dates, and documentation are required. "
-                    "For statutory claims, strict limitation periods apply under the Limitation Act, 1963. An empanelled advocate can evaluate the underlying documents to advise on specific remedies."
+                    f"No verified legal sources found matching '{query}'. Under Indian statutory law, exact provisions "
+                    "and limitation deadlines depend on your jurisdiction, dates, and supporting records. "
+                    "Please clarify the details below before I can explain which rule applies."
                 ),
                 "legal_topic": "Legal Information Assessment",
                 "sources_found": False,
@@ -273,21 +273,33 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
 
         # 2. Extract facts, provisions, and citations from retrieved chunks.
         # Keep this path clearly labelled and deliberately concise: it is a
-        # deterministic excerpt presentation, not AI-generated legal advice.
+        # grounded RAG presentation without external LLM calls.
         answer_paragraphs: List[str] = []
         cited_references: List[Dict[str, Any]] = []
+        legal_points: List[Dict[str, Any]] = []
         next_steps: List[str] = []
+        documents_to_gather: List[str] = []
+        facts_to_confirm: List[str] = []
+        deadline_info: Optional[Dict[str, Any]] = None
         seen_chunks = set()
+        short_summary = ""
+
+        def _extract_body(raw: str) -> str:
+            cleaned = re.sub(r"[*_`]+", "", raw).strip()
+            # Strip chunk header lines added during structural chunking
+            cleaned = re.sub(r"^(?:Landmark Judgment:[^\n]+\nCourt:[^\n]+\n+|Citizen Procedural Guide:[^\n]+\nWorkflow Step:[^\n]+\n+|[^\n]+ · [^\n]+\n+)", "", cleaned)
+            cleaned = re.sub(r"\b(?:ISSUE|HOLDING|RATIO DECIDENDI & BINDING PRINCIPLE):\s*", "", cleaned)
+            return re.sub(r"\s+", " ", cleaned).strip()
 
         for chunk in retrieved_chunks:
-            sec = chunk.get("section_number")
+            sec = chunk.get("section_number") or chunk.get("section_or_paragraph")
             heading = chunk.get("clause_heading")
-            text = chunk.get("chunk_text", "").strip()
+            text = (chunk.get("chunk_text") or "").strip()
             source_title = chunk.get("source_title", "Indian Statute")
             citation = chunk.get("citation")
 
-            clean_text = re.sub(r"[*_`]+", "", re.sub(r"\s+", " ", text)).strip()
-            excerpt = _shorten_at_sentence(clean_text, 320)
+            clean_body = _extract_body(text)
+            excerpt = _shorten_at_sentence(clean_body, 320)
             dedupe_key = (
                 chunk.get("content_checksum"),
                 source_title,
@@ -300,6 +312,7 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
             seen_chunks.add(dedupe_key)
 
             ref_desc = f"{sec} — {heading}" if (sec and heading) else (sec or heading or source_title)
+            checksum = chunk.get("content_checksum")
             cited_references.append({
                 "source_title": source_title,
                 "source_type": chunk.get("source_type", "BARE_ACT"),
@@ -307,133 +320,302 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
                 "section_or_paragraph": sec,
                 "clause_heading": heading,
                 "official_source_url": chunk.get("official_source_url"),
-                "content_checksum": chunk.get("content_checksum"),
+                "content_checksum": checksum,
             })
 
-            answer_paragraphs.append(
-                f"[{len(cited_references)}] {source_title} — {ref_desc}. "
-                f"Retrieved statutory excerpt: “{excerpt}”"
-            )
+            if not short_summary:
+                # Build crisp headline paragraph from the top authoritative source
+                lead_excerpt = _shorten_at_sentence(clean_body, 260)
+                if chunk.get("source_type") == "JUDGMENT" or " v. " in source_title:
+                    # Prefer the Holding sentence for Supreme Court judgments
+                    holding_match = re.search(r"HOLDING:\s*(.+?)(?:\n\n|RATIO DECIDENDI|$)", text, re.DOTALL)
+                    if holding_match:
+                        lead_excerpt = _shorten_at_sentence(re.sub(r"\s+", " ", holding_match.group(1)).strip(), 260)
+                short_summary = f"Under {source_title} ({ref_desc}): {lead_excerpt}"
 
-            # Extract actionable next steps based on statutory context
-            if sec and "138" in sec:
+            point_text = f"{source_title} ({ref_desc}): {excerpt}"
+            answer_paragraphs.append(f"[{len(cited_references)}] {point_text}")
+            if checksum and len(legal_points) < 4:
+                legal_points.append({
+                    "explanation": excerpt,
+                    "source_checksum": checksum,
+                })
+
+            combined_ctx = f"{source_title} {sec or ''} {heading or ''} {clean_body}".lower()
+
+            if "138" in (sec or "") or "dishonour of cheque" in combined_ctx:
                 next_steps.extend([
-                    "Issue statutory legal demand notice in writing to the drawer within 30 days of receiving the cheque return memo.",
-                    "Allow 15 days statutory period for the drawer to make payment post receipt of notice.",
-                    "File formal complaint under Section 138 before the competent Judicial Magistrate within 1 month of cause of action.",
+                    "Issue a statutory legal demand notice in writing to the drawer within 30 days of receiving the bank return memo.",
+                    "Allow 15 days from receipt of the notice for the drawer to settle the cheque amount.",
+                    "File a criminal complaint before the competent Judicial Magistrate within 1 month after the 15-day payment period expires.",
                 ])
-            elif sec and "35" in sec:
+                documents_to_gather.extend(["Original dishonoured cheque", "Bank return memo with date stamp", "Copy of written legal notice & postal receipt", "Underlying invoice or loan proof"])
+                facts_to_confirm.extend(["Date the bank return memo was received", "Whether a written demand notice was sent within 30 days"])
+                deadline_info = deadline_info or {
+                    "title": "Section 138 NI Act Legal Demand Notice",
+                    "days_remaining": 30,
+                    "statutory_basis": "Section 138(b) & 142, Negotiable Instruments Act, 1881",
+                }
+            elif "consumer" in combined_ctx or "e-daakhil" in combined_ctx:
                 next_steps.extend([
-                    "File a consumer complaint electronically through the e-Daakhil portal (edaakhil.nic.in) or physically before the District Commission.",
-                    "Attach tax invoice, warranty terms, and prior written service correspondence.",
+                    "Send a written grievance or legal notice to the seller/service provider demanding refund, replacement, or compensation.",
+                    "File a consumer complaint online via the e-Daakhil portal (edaakhil.nic.in) or before the District Consumer Commission.",
                 ])
-            elif sec and "12" in sec and "legal services" in source_title.lower():
+                documents_to_gather.extend(["Tax invoice / payment receipt", "Warranty card or service agreement", "Written complaint emails / support tickets"])
+                facts_to_confirm.extend(["Date when the defect or deficiency first arose", "Total value paid for the goods or service"])
+                deadline_info = deadline_info or {
+                    "title": "Consumer Complaint Filing Limitation",
+                    "days_remaining": 730,
+                    "statutory_basis": "Section 69, Consumer Protection Act, 2019 (2 years)",
+                }
+            elif "legal services" in combined_ctx or "15100" in combined_ctx or "nalsa" in combined_ctx:
                 next_steps.extend([
-                    "Apply for free legal aid through the District Legal Services Authority (DLSA) or State Legal Services Authority (SLSA).",
-                    "Submit affidavit or identification proving eligibility under Section 12 of the Legal Services Authorities Act, 1987.",
+                    "Apply for free legal aid at the District Legal Services Authority (DLSA) or call the NALSA helpline 15100.",
+                    "Submit identity proof and an affidavit or certificate establishing statutory eligibility.",
                 ])
-            elif sec and "18" in sec and "real estate" in source_title.lower():
+                documents_to_gather.extend(["Government photo ID", "Income certificate / category certificate", "Copies of court notice or dispute records"])
+                facts_to_confirm.extend(["Whether annual income is within State Legal Services limits or falls in an eligible category"])
+            elif "rera" in combined_ctx or "real estate" in combined_ctx:
                 next_steps.extend([
-                    "File a complaint before the State Real Estate Regulatory Authority (RERA) seeking refund with interest or compensation.",
-                    "Preserve builder-buyer agreement and payment receipts reflecting the agreed possession date.",
+                    "Serve a formal notice on the promoter demanding possession with delay interest or full refund with statutory interest.",
+                    "File a complaint before the State Real Estate Regulatory Authority (RERA) or Consumer Commission.",
                 ])
-            elif sec and "479" in sec:
+                documents_to_gather.extend(["Registered Agreement for Sale / Allotment Letter", "Payment receipts & bank statements", "Promoter delay emails or brochures"])
+                facts_to_confirm.extend(["Promised possession date in the Agreement for Sale", "Whether Occupancy Certificate (OC) has been obtained"])
+            elif "senior citizen" in combined_ctx or "2007" in combined_ctx and "parents" in combined_ctx:
                 next_steps.extend([
-                    "Move an application for regular bail or statutory release under Section 479 BNSS / 436A CrPC before the trial court.",
-                    "Obtain custody certificate from the jail superintendent confirming period of detention served.",
+                    "File an application before the Senior Citizens Maintenance Tribunal (Assistant Commissioner / SDO) in your district.",
+                    "If property was transferred on condition of care, seek cancellation of the transfer deed before the Tribunal.",
                 ])
-            elif "domestic violence" in source_title.lower():
+                documents_to_gather.extend(["Age / Aadhaar proof of senior citizen", "Registered gift or transfer deed (if applicable)", "Evidence of neglect or refusal to maintain"])
+                facts_to_confirm.extend(["Whether property was transferred with an express or implied condition of maintenance", "Jurisdictional district of residence"])
+                deadline_info = deadline_info or {
+                    "title": "Maintenance Tribunal Statutory Disposal Target",
+                    "days_remaining": 90,
+                    "statutory_basis": "Section 5(4), Maintenance and Welfare of Parents and Senior Citizens Act, 2007",
+                }
+            elif "mact" in combined_ctx or "motor accidents claims tribunal" in combined_ctx or ("motor vehicles" in combined_ctx and ("164" in combined_ctx or "166" in combined_ctx)):
                 next_steps.extend([
-                    "Approach the nearest Protection Officer, Service Provider, or Judicial Magistrate to submit an application under Section 12.",
-                    "Seek urgent interim protection orders (Section 18) or residence orders (Section 19) to safeguard against dispossession.",
+                    "Ensure an FIR and Detailed Accident Report (DAR) are recorded with the jurisdictional police station.",
+                    "File a compensation petition before the Motor Accidents Claims Tribunal (MACT) within six months of the accident.",
                 ])
-            elif "hindu marriage" in source_title.lower():
+                documents_to_gather.extend(["FIR & Detailed Accident Report (DAR)", "Hospital discharge summary & medical bills", "Vehicle RC, driving licence & third-party insurance copy", "Income proof / disability certificate"])
+                facts_to_confirm.extend(["Exact date of the road accident", "Vehicle registration and third-party insurance details"])
+                deadline_info = deadline_info or {
+                    "title": "MACT Road Accident Claim Limitation",
+                    "days_remaining": 180,
+                    "statutory_basis": "Section 166(3), Motor Vehicles Act, 1988 (6 months)",
+                }
+            elif "185" in (sec or "") or "194" in (sec or "") or "challan" in combined_ctx or "breath" in combined_ctx:
                 next_steps.extend([
-                    "If mutually agreed, consider filing a joint petition for mutual consent divorce under Section 13B.",
-                    "Apply for interim maintenance pendente lite under Section 24 if lacking independent financial support.",
+                    "Check official challan status on echallan.parivahan.gov.in using your vehicle registration number.",
+                    "Collect an official SMS or printed receipt for any compounding fee, or contest a disputed challan before the Virtual Court / Magistrate.",
                 ])
-            elif "motor vehicles" in source_title.lower() or (sec and ("164" in sec or "166" in sec)):
+                documents_to_gather.extend(["E-Challan number / traffic receipt", "Driving Licence, RC, Insurance & PUC", "Dashcam or breath analyser test slip (if contested)"])
+                facts_to_confirm.extend(["Whether an official e-challan or breath analyser slip was issued", "Whether driving licence was temporarily impounded"])
+            elif "domestic violence" in combined_ctx or "pwdva" in combined_ctx or "cruelty" in combined_ctx or "dowry" in combined_ctx:
                 next_steps.extend([
-                    "File an application for compensation before the Motor Accidents Claims Tribunal (MACT) within six months.",
-                    "Obtain the Detailed Accident Report (DAR), medical disability certificate, and vehicle insurance policy details.",
+                    "Approach the nearest Protection Officer, Women Helpline (181), or Judicial Magistrate to seek protection and residence orders.",
+                    "Preserve medical records, chat/call logs, and photographs documenting any harassment or dowry demands.",
                 ])
-            elif "information technology" in source_title.lower() or (sec and "66" in sec):
+                documents_to_gather.extend(["Medical / MLC injury reports", "Marriage certificate & photographs", "Saved threats, messages, or bank records of dowry demands"])
+                facts_to_confirm.extend(["Whether there is immediate threat to personal safety or shared residence", "Whether any police complaint or protection application has been filed"])
+            elif "divorce" in combined_ctx or "muslim women" in combined_ctx or "13b" in combined_ctx:
                 next_steps.extend([
-                    "Lodge a formal cybercrime complaint at cybercrime.gov.in or the nearest Cyber Crime Police Station.",
-                    "Preserve digital evidence including transaction IDs, email headers, screenshots, and bank debit SMS.",
+                    "Document settlement terms covering maintenance/alimony, child custody, and return of stridhan or property.",
+                    "File the appropriate petition before the jurisdictional Family Court with supporting marriage and residence proofs.",
                 ])
-            elif "industrial disputes" in source_title.lower() or "gratuity" in source_title.lower():
+                documents_to_gather.extend(["Marriage certificate / Nikahnama / wedding proof", "Address proof showing jurisdiction & separation period", "Income and asset disclosures for maintenance"])
+                facts_to_confirm.extend(["Which personal law or Marriage Act governs the marriage", "Whether both spouses consent to separation and settlement terms"])
+            elif "custody" in combined_ctx or "guardianship" in combined_ctx or "minor" in combined_ctx:
                 next_steps.extend([
-                    "Verify whether statutory retrenchment compensation of 15 days pay per year of service was tendered under Section 25F.",
-                    "Apply for payment of statutory gratuity before the Controlling Authority if continuous service exceeds 5 years.",
+                    "File a custody or visitation petition before the Family Court demonstrating the child's best welfare, schooling, and stable care.",
+                    "Request interim visitation or urgent custody orders if the child has been abruptly removed from care.",
                 ])
-            elif "limitation" in source_title.lower() or "transfer of property" in source_title.lower():
+                documents_to_gather.extend(["Child's birth certificate & school records", "Proof of primary caregiving & safe residence", "Any existing Family Court orders"])
+                facts_to_confirm.extend(["Age of the child (children under 5 ordinarily stay with the mother)", "Current residence and schooling arrangement of the child"])
+            elif "fir" in combined_ctx or "anticipatory bail" in combined_ctx or "regular bail" in combined_ctx or "482" in (sec or "") or "173" in (sec or "") or "arrest" in combined_ctx:
                 next_steps.extend([
-                    "Verify the registered sale deed/lease and ascertain that filing falls strictly within statutory limitation periods.",
-                    "If delay has occurred, submit an application under Section 5 of the Limitation Act establishing sufficient cause.",
+                    "Request a free copy of the registered FIR or Zero FIR immediately; if police refuse, submit the complaint in writing to the Superintendent of Police or Magistrate.",
+                    "Engage an advocate promptly to apply for anticipatory or regular bail before the Sessions Court or High Court.",
                 ])
+                documents_to_gather.extend(["Copy of written complaint / FIR", "Arrest memo or police appearance notice (if served)", "Identity & surety documents for bail bond"])
+                facts_to_confirm.extend(["Whether an FIR has been registered and which police station holds jurisdiction", "Whether arrest has occurred or a notice of appearance was served"])
+            elif "summon" in combined_ctx or "order v" in combined_ctx or "63" in (sec or ""):
+                next_steps.extend([
+                    "Verify the Court name, Case Number (CNR), and hearing date on services.ecourts.gov.in.",
+                    "Appear on the scheduled date with an advocate (and prepare a written statement within 30 days for civil suits).",
+                ])
+                documents_to_gather.extend(["Original summons / court notice & envelope", "Copy of plaint or complaint petition", "Supporting agreements or receipts"])
+                facts_to_confirm.extend(["Whether it is a civil suit summons or criminal/witness summons", "Exact hearing date and issuing court"])
+                deadline_info = deadline_info or {
+                    "title": "Civil Suit Written Statement Window",
+                    "days_remaining": 30,
+                    "statutory_basis": "Order V & Order VIII Rule 1, Code of Civil Procedure, 1908",
+                }
+            elif "deposit" in combined_ctx or "rent" in combined_ctx or "landlord" in combined_ctx or "tenant" in combined_ctx:
+                next_steps.extend([
+                    "Send a written demand notice enclosing key-handover proof and itemised move-out photos requesting refund of the security deposit.",
+                    "If withheld without valid invoices, file a recovery claim before the Rent Court or jurisdictional Civil Court.",
+                ])
+                documents_to_gather.extend(["Signed lease / rental agreement", "Receipts / UPI transfers for security deposit & rent", "Move-in / move-out photos & key handover acknowledgement"])
+                facts_to_confirm.extend(["Whether keys/vacant possession were formally handed over", "Whether the landlord provided itemised bills for any claimed deductions"])
+            elif "mutation" in combined_ctx or "khata" in combined_ctx or "kaveri" in combined_ctx or "bhoomi" in combined_ctx or "sale deed" in combined_ctx or "ancestral" in combined_ctx or "adverse possession" in combined_ctx:
+                next_steps.extend([
+                    "Obtain an updated Encumbrance Certificate (Form 15/16) via Kaveri 2.0 and verify RTC / Pahani or Khata records.",
+                    "Submit a mutation application via Bhoomi / e-Aasthi or consult a property advocate for civil title or partition proceedings.",
+                ])
+                documents_to_gather.extend(["Registered Sale / Gift / Partition Deed", "Encumbrance Certificate (15–30 years)", "Latest RTC / Pahani, Khata & tax-paid receipts"])
+                facts_to_confirm.extend(["Whether the conveyance deed is duly stamped and registered", "Whether the property is urban municipal (Khata) or rural agricultural (RTC)"])
+            elif "posh" in combined_ctx or "vishaka" in combined_ctx or "gratuity" in combined_ctx or "retrenchment" in combined_ctx or "maternity" in combined_ctx or "unpaid salary" in combined_ctx:
+                next_steps.extend([
+                    "Submit a formal written representation to HR / Internal Complaints Committee (within 90 days for POSH) or the Labour Commissioner.",
+                    "Preserve appointment letter, payslips, resignation/termination email, and attendance records.",
+                ])
+                documents_to_gather.extend(["Appointment letter & employment contract", "Salary slips, Form 16 & bank credit statements", "Termination letter, HR emails, or ICC complaint"])
+                facts_to_confirm.extend(["Total length of continuous service completed", "Date of termination, unpaid wage cycle, or workplace incident"])
+            elif "cyber" in combined_ctx or "dpdpa" in combined_ctx or "66c" in combined_ctx or "66d" in combined_ctx:
+                next_steps.extend([
+                    "Report financial cyber fraud immediately by dialling 1930 and filing a complaint at cybercrime.gov.in to freeze disputed funds.",
+                    "Notify your bank in writing with transaction IDs and preserve screenshots, SMS alerts, and headers.",
+                ])
+                documents_to_gather.extend(["Bank account statement & UPI UTR/reference numbers", "Screenshots of fraudulent messages/links", "1930 / cybercrime acknowledgement number"])
+                facts_to_confirm.extend(["Exact date and time of the unauthorized transaction", "Whether bank and 1930 helpline were notified within 24 hours"])
+            elif "rti" in combined_ctx or "information act" in combined_ctx:
+                next_steps.extend([
+                    "Submit your RTI application to the designated Public Information Officer (PIO) with the prescribed ₹10 fee.",
+                    "If no reply arrives within 30 days (or 48 hours for life/liberty), file a First Appeal before the First Appellate Authority.",
+                ])
+                documents_to_gather.extend(["Copy of RTI application & postal/online fee receipt", "PIO reply or tracking proof showing 30-day expiry"])
+                facts_to_confirm.extend(["Date the PIO received the RTI application", "Whether the request concerns life or personal liberty (48-hour timeline)"])
+                deadline_info = deadline_info or {
+                    "title": "PIO Statutory RTI Response Window",
+                    "days_remaining": 30,
+                    "statutory_basis": "Section 7(1), Right to Information Act, 2005",
+                }
+            elif "basic structure" in combined_ctx or "privacy" in combined_ctx or "writ" in combined_ctx or "article 21" in combined_ctx or "article 226" in combined_ctx:
+                next_steps.extend([
+                    "Document the impugned government order, detention, or fundamental right violation along with prior representations made.",
+                    "Consult an advocate to evaluate filing a Writ Petition before the High Court or Supreme Court.",
+                ])
+                documents_to_gather.extend(["Impugned government order or notice", "Copies of representations / complaints submitted", "Supporting constitutional / identity records"])
+                facts_to_confirm.extend(["Which public authority or state action is challenged", "Whether an alternative statutory appeal remedy exists"])
+            elif "arbitration" in combined_ctx or "contract" in combined_ctx:
+                next_steps.extend([
+                    "Review the agreement for an arbitration clause and issue a written notice invoking dispute resolution or demanding performance.",
+                    "Preserve signed contracts, invoices, and breach correspondence before initiating court or arbitral proceedings.",
+                ])
+                documents_to_gather.extend(["Signed contract / agreement containing dispute clause", "Invoices, delivery proofs & breach correspondence"])
+                facts_to_confirm.extend(["Whether the contract includes a written arbitration clause", "Exact date the contract breach occurred"])
 
         if not next_steps:
             next_steps = [
-                "Preserve all relevant documentary evidence, invoices, and written communications.",
-                "Seek legal counsel from an empanelled advocate before initiating court proceedings.",
+                "Preserve all relevant documentary evidence, agreements, receipts, and written communications.",
+                "Seek legal counsel from an empanelled advocate before initiating court or tribunal proceedings.",
+            ]
+        if not documents_to_gather:
+            documents_to_gather = [
+                "Government photo ID & address proof",
+                "Relevant contracts, receipts, notices, or official orders",
+                "Chronological timeline of events and written communications",
+            ]
+        if not facts_to_confirm:
+            facts_to_confirm = [
+                "State or district where the dispute or cause of action arose",
+                "Exact dates of key events, notices, or payments",
+                "Whether any formal complaint, notice, or court case has already been filed",
             ]
 
         dedup_steps = list(dict.fromkeys(next_steps))[:4]
+        dedup_docs = list(dict.fromkeys(documents_to_gather))[:5]
+        dedup_facts = list(dict.fromkeys(facts_to_confirm))[:3]
 
-        lang_note = ""
+        lang_prefix = ""
         if language == "hi":
-            lang_note = "(हिंदी सारांश) आधिकारिक भारतीय संविधि के अनुसार प्रासंगिक कानूनी प्रावधान निम्नलिखित हैं:\n\n"
+            lang_prefix = "(हिंदी सारांश) आधिकारिक भारतीय संविधि और सर्वोच्च न्यायालय के निर्णयों के आधार पर:\n\n"
         elif language == "kn":
-            lang_note = "(ಕನ್ನಡ ಸಾರಾಂಶ) ಅಧಿಕೃತ ಭಾರತೀಯ ಕಾಯ್ದೆಗಳ ಪ್ರಕಾರ ಸಂಬಂಧಿತ ಕಾನೂನು ನಿಬಂಧನೆಗಳು ಕೆಳಗಿನಂತಿವೆ:\n\n"
+            lang_prefix = "(ಕನ್ನಡ ಸಾರಾಂಶ) ಅಧಿಕೃತ ಭಾರತೀಯ ಕಾಯ್ದೆಗಳು ಮತ್ತು ಸುಪ್ರೀಂ ಕೋರ್ಟ್ ತೀರ್ಪುಗಳ ಆಧಾರದ ಮೇಲೆ:\n\n"
 
-        intro = "Limited, non-AI-generated legal information from verified sources:"
         closing = (
+            "Limited, non-AI-generated legal information from verified sources. "
             "This is a source excerpt, not a personalized legal conclusion. "
             "An empanelled advocate should review the complete provision and your documents "
             "before you rely on it for a specific matter."
         )
-        full_answer = lang_note + intro + "\n\n" + "\n\n".join(answer_paragraphs) + "\n\n" + closing
+        full_answer = (
+            lang_prefix
+            + (short_summary or answer_paragraphs[0])
+            + "\n\n"
+            + "\n\n".join(answer_paragraphs)
+            + "\n\n"
+            + closing
+        )
 
         # Dynamic follow-up suggestions based on retrieved sources and query
         dynamic_followups = []
         retrieved_text = " ".join(
-            (c.get("source_title", "") + " " + str(c.get("section_number", "")) + " " + c.get("clause_heading", "")).lower()
+            (c.get("source_title", "") + " " + str(c.get("section_number", "")) + " " + c.get("clause_heading", "") + " " + (c.get("chunk_text", "")[:200])).lower()
             for c in retrieved_chunks
         )
-        if any(k in retrieved_text for k in ["185", "motor vehicle", "traffic"]):
+        if any(k in retrieved_text for k in ["185", "motor vehicle", "traffic", "mact", "166"]):
             dynamic_followups.extend([
-                "How do I verify and pay a traffic e-challan on the Parivahan portal?",
-                "Can traffic police confiscate my vehicle or licence on the spot?",
-                "What is the procedure to contest a traffic fine before the Virtual Court?",
+                "How do I file a road accident compensation claim before MACT?",
+                "How do I verify and pay or contest a traffic e-challan on Parivahan?",
+                "What documents are required for an accident or challan dispute?",
             ])
-        if any(k in retrieved_text for k in ["138", "cheque", "negotiable"]):
+        elif any(k in retrieved_text for k in ["138", "cheque", "negotiable"]):
             dynamic_followups.extend([
                 "What are the mandatory requirements for drafting a Section 138 demand notice?",
                 "What is the limitation period to file a complaint after the 15-day notice period expires?",
                 "Does Section 138 apply if the drawer closed the account before cheque presentation?",
             ])
-        if any(k in retrieved_text for k in ["128", "129", "mutation", "khata", "plot", "sale deed"]):
+        elif any(k in retrieved_text for k in ["128", "129", "mutation", "khata", "plot", "sale deed", "kaveri", "adverse possession"]):
             dynamic_followups.extend([
                 "What documents are required to apply for e-Khata or A-Khata transfer?",
                 "How do I check the mutation extract and RTC status on Bhoomi?",
-                "What should a buyer do if there is an objection raised against the mutation?",
+                "Does a mutation entry prove ownership title in court?",
             ])
-        if any(k in retrieved_text for k in ["summons", "order v", "63", "64", "notice of appearance"]):
+        elif any(k in retrieved_text for k in ["summons", "order v", "63", "64", "notice of appearance"]):
             dynamic_followups.extend([
                 "How do I verify the case docket and hearing date on e-Courts Services?",
-                "What is the procedure if a defendant cannot appear on the summons date?",
-                "What are the legal requirements for filing a written statement within 30 days?",
+                "What happens if someone fails to appear after receiving a court summons?",
+                "What is the time limit to file a written statement in a civil suit?",
             ])
-        if any(k in retrieved_text for k in ["consumer", "deficiency", "cpa", "e-daakhil"]):
+        elif any(k in retrieved_text for k in ["senior citizen", "parents", "2007"]):
+            dynamic_followups.extend([
+                "Can a senior citizen cancel a gift deed if children neglect to provide care?",
+                "Where do I file an application before the Senior Citizens Maintenance Tribunal?",
+                "How long does the Maintenance Tribunal take to decide an application?",
+            ])
+        elif any(k in retrieved_text for k in ["consumer", "deficiency", "cpa", "e-daakhil", "shantha"]):
             dynamic_followups.extend([
                 "How do I file a consumer complaint online through e-Daakhil?",
-                "What documents must be attached with a consumer deficiency complaint?",
+                "Can medical negligence by a private hospital be filed in Consumer Court?",
+                "What is the time limit to file a consumer complaint?",
             ])
-        if any(k in retrieved_text for k in ["rent", "tenant", "deposit", "landlord"]):
+        elif any(k in retrieved_text for k in ["rent", "tenant", "deposit", "landlord"]):
             dynamic_followups.extend([
                 "What deductions can a landlord legally make from a tenancy security deposit?",
                 "What legal steps can a tenant take to recover an unpaid deposit?",
+                "Can a landlord evict a tenant without a court order?",
+            ])
+        elif any(k in retrieved_text for k in ["fir", "bail", "arrest", "482", "173", "arnesh", "satender", "basu"]):
+            dynamic_followups.extend([
+                "What can I do if a police station refuses to register my FIR?",
+                "What are the guidelines for anticipatory bail vs regular bail?",
+                "What rights does an arrested person have within the first 24 hours?",
+            ])
+        elif any(k in retrieved_text for k in ["divorce", "maintenance", "custody", "domestic violence", "talaq", "danial", "shah bano"]):
+            dynamic_followups.extend([
+                "Can the 6-month cooling-off period in mutual consent divorce be waived?",
+                "How do courts decide child custody and visitation rights?",
+                "What urgent protection and residence orders are available under the Domestic Violence Act?",
+            ])
+        elif any(k in retrieved_text for k in ["kesavananda", "puttaswamy", "maneka", "writ", "article 21", "article 32", "article 226", "dpdpa"]):
+            dynamic_followups.extend([
+                "When can I file a Writ Petition in the High Court vs Supreme Court?",
+                "What does the Basic Structure Doctrine protect against constitutional amendments?",
+                "What rights do citizens have over personal data under DPDPA 2023?",
             ])
         if not dynamic_followups:
             dynamic_followups = [
@@ -445,14 +627,20 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
 
         return {
             "answer": full_answer,
-            "legal_topic": "Statutory Assessment",
+            "legal_topic": "Grounded Legal Assessment",
             "sources_found": True,
-            "decision_badge": "Self-help first" if len(retrieved_chunks) <= 2 else "Advocate advised",
+            "decision_badge": "Time-sensitive" if deadline_info else ("Self-help first" if len(retrieved_chunks) <= 2 else "Advocate advised"),
+            "legal_points": legal_points,
+            "documents_to_gather": dedup_docs,
+            "facts_to_confirm": dedup_facts,
+            "deadline": deadline_info,
             "cited_references": cited_references,
             "suggested_next_steps": dedup_steps,
             "follow_up_suggestions": dedup_followups,
+            "confidence_level": "HIGH",
+            "confidence_note": None,
             "limitations_and_missing_facts": [
-                "Assessment is based on preliminary statutory matching. A high similarity score does not prove that a legal provision applies to the user's specific situation. Complete matter evaluation requires examination of underlying documents by an empanelled advocate."
+                "Assessment is grounded directly in retrieved Indian Bare Acts, Supreme Court precedents, and citizen procedure guides. An empanelled advocate should review your specific documents."
             ],
         }
 

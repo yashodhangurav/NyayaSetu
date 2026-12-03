@@ -101,7 +101,12 @@ class LegalHybridSearchEngine:
 
             chunk_jurisdiction = (chunk.get("jurisdiction") or "").lower()
             if requested_jurisdiction:
-                is_national = chunk_jurisdiction.startswith("india")
+                is_national = (
+                    chunk_jurisdiction.startswith("india")
+                    or "union of india" in chunk_jurisdiction
+                    or "central" in chunk_jurisdiction
+                    or "supreme court" in chunk_jurisdiction
+                )
                 matches = requested_jurisdiction in chunk_jurisdiction
                 if not is_national and (requested_jurisdiction in national_jurisdictions or not matches):
                     continue

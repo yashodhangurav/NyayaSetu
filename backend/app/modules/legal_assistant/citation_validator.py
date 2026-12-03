@@ -69,14 +69,22 @@ class CitationValidator:
             if sec:
                 authentic_sections.add(sec)
                 chunk_map[sec] = chunk
+                for num in re.findall(r"\b\d+[a-z]?\b", sec):
+                    authentic_sections.add(f"section {num}")
+                    authentic_sections.add(num)
+                    chunk_map.setdefault(f"section {num}", chunk)
             if title:
                 authentic_titles.add(title)
                 chunk_map[title] = chunk
 
             # Also register authentic statutory cross-references appearing in the verified Bare Act chunk text
-            for cross_ref in re.findall(r"\bsection\s+(\d+[a-z]?)\b", chunk_body):
-                authentic_sections.add(f"section {cross_ref}")
-                authentic_sections.add(cross_ref)
+            for sec_group in re.findall(
+                r"\bsections?\s+(\d+[a-z]?(?:\s*(?:,|&|and|to|-|–)\s*\d+[a-z]?)*)",
+                chunk_body,
+            ):
+                for cross_ref in re.findall(r"\d+[a-z]?", sec_group):
+                    authentic_sections.add(f"section {cross_ref}")
+                    authentic_sections.add(cross_ref)
 
         verified_citations: List[CitationItem] = []
         unverified_detected: List[str] = []

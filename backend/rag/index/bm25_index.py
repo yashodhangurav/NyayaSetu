@@ -11,8 +11,20 @@ class LegalBM25Index:
     def __init__(self, corpus_chunks: List[Dict[str, Any]]):
         self.chunks = corpus_chunks
         self.corpus_size = len(corpus_chunks)
-        self.tokenized_corpus = [self._tokenize(c["chunk_text"]) for c in corpus_chunks]
+        self.tokenized_corpus = [
+            self._tokenize(self._build_searchable_text(c)) for c in corpus_chunks
+        ]
         self.bm25 = BM25Okapi(self.tokenized_corpus)
+
+    @staticmethod
+    def _build_searchable_text(chunk: Dict[str, Any]) -> str:
+        """Combine statutory metadata, headings, topic tags, and body for BM25 indexing."""
+        tags = " ".join(chunk.get("topic_tags") or [])
+        header = " ".join(
+            str(chunk.get(field) or "")
+            for field in ("act", "short_code", "section", "clause_heading")
+        )
+        return f"{header} {header} {tags} {tags} {chunk.get('chunk_text', '')}"
 
     @staticmethod
     def _tokenize(text: str) -> List[str]:

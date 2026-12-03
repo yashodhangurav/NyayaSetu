@@ -487,6 +487,12 @@ Helpline: Call 15100 (toll-free national legal aid helpline) or visit the Distri
     except ImportError:
         pass
 
+    try:
+        from rag.ingest.landmark_cases_and_core_statutes import get_landmark_cases_and_core_statutes_chunks
+        chunks.extend(get_landmark_cases_and_core_statutes_chunks())
+    except ImportError:
+        pass
+
     return chunks
 
 

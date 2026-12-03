@@ -374,11 +374,30 @@ def get_storage_provider(settings_obj: Optional[Settings] = None) -> BaseStorage
         return LocalStorageProvider()
 
     if provider_name == "r2":
+        endpoint = cfg.effective_storage_endpoint_url or ""
+        access_key = cfg.effective_storage_access_key_id
+        secret_key = cfg.effective_storage_secret_access_key
+        bucket = cfg.effective_storage_bucket
+        has_placeholders = (
+            not endpoint
+            or not access_key
+            or not secret_key
+            or not bucket
+            or "<account_id>" in endpoint
+            or "placeholder" in access_key.lower()
+            or "placeholder" in secret_key.lower()
+        )
+        if not cfg.is_production and has_placeholders:
+            logger.warning(
+                "R2 storage credentials are missing or placeholders in non-production; "
+                "using LocalStorageProvider for local vault persistence."
+            )
+            return LocalStorageProvider()
         return CloudflareR2StorageProvider(
-            endpoint_url=cfg.effective_storage_endpoint_url or "",
-            bucket_name=cfg.effective_storage_bucket,
-            access_key_id=cfg.effective_storage_access_key_id,
-            secret_access_key=cfg.effective_storage_secret_access_key,
+            endpoint_url=endpoint,
+            bucket_name=bucket,
+            access_key_id=access_key,
+            secret_access_key=secret_key,
             region=cfg.effective_storage_region,
             presigned_expiry_seconds=cfg.STORAGE_PRESIGNED_EXPIRY_SECONDS,
             account_id=cfg.R2_ACCOUNT_ID,

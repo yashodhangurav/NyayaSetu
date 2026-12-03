@@ -102,13 +102,44 @@ SYNONYM_EXPANSIONS: Dict[str, List[str]] = {
     "apartment": ["Karnataka Apartment Ownership Act 1972", "Deed of Declaration", "association of apartment owners", "maintenance charges", "common parking"],
 
     # ── Tenancy & Leases ──
-    "deposit": ["security deposit", "advance", "refund", "wear and tear", "Section 108 TPA", "Section 27 Karnataka Rent Act", "tenancy"],
-    "landlord": ["lessor", "tenant", "rent agreement", "eviction", "Karnataka Rent Act", "handover possession", "repairs"],
+    "security deposit": ["security deposit refund", "Section 108(q) Transfer of Property Act", "Karnataka Rent Act", "wear and tear", "landlord deposit"],
+    "deposit": ["security deposit", "advance refund", "wear and tear", "Section 108 TPA", "Karnataka Rent Act"],
+    "landlord": ["lessor", "tenant", "rent agreement", "eviction", "Karnataka Rent Act", "security deposit refund"],
     "tenant": ["rent agreement", "possession", "Section 108 Transfer of Property Act", "Section 27 Karnataka Rent Act", "Model Tenancy Act"],
     "rent": ["Karnataka Rent Act", "Section 27 eviction protection", "Section 14 premises repairs", "Section 108 TPA", "security deposit"],
     "repair": ["repair of premises", "Section 14 Karnataka Rent Act", "landlord obligation to maintain", "tenant repairs deduction"],
     "wear and tear": ["normal wear and tear", "painting deduction", "Section 108 TPA", "security deposit refund"],
     "eviction": ["Section 27 Karnataka Rent Act", "unlawful eviction", "due process of law", "formal eviction petition Rent Court"],
+
+    # ── Constitutional Law & Landmark Supreme Court Cases ──
+    "basic structure": ["Kesavananda Bharati v State of Kerala", "Article 368", "Basic Structure Doctrine", "judicial review", "constitutional amendment"],
+    "kesavananda": ["Kesavananda Bharati v State of Kerala", "1973 4 SCC 225", "Basic Structure Doctrine", "Article 368"],
+    "privacy": ["Justice KS Puttaswamy v Union of India", "Article 21", "fundamental right to privacy", "DPDPA 2023", "personal data"],
+    "puttaswamy": ["Justice KS Puttaswamy v Union of India", "2017 10 SCC 1", "Article 21", "right to privacy"],
+    "maneka gandhi": ["Maneka Gandhi v Union of India", "1978 1 SCC 248", "Article 21", "fair just and reasonable procedure", "golden triangle"],
+    "due process": ["Maneka Gandhi v Union of India", "Article 21", "fair just and reasonable procedure", "natural justice"],
+    "writ": ["Article 32", "Article 226", "Habeas Corpus", "Mandamus", "Certiorari", "Supreme Court High Court writ"],
+    "habeas corpus": ["Article 32", "Article 226", "Habeas Corpus", "unlawful detention", "writ petition"],
+    "mandamus": ["Article 32", "Article 226", "Mandamus", "public duty", "writ petition"],
+    "fundamental rights": ["Constitution of India", "Article 14", "Article 19", "Article 21", "Article 32"],
+    "data privacy": ["Digital Personal Data Protection Act 2023", "DPDPA", "consent withdrawal", "right to erasure", "Puttaswamy"],
+    "dpdpa": ["Digital Personal Data Protection Act 2023", "Data Principal rights", "consent", "erasure"],
+    "triple talaq": ["Shayara Bano v Union of India", "Muslim Women Protection of Rights on Marriage Act 2019", "talaq e biddat", "Section 3 4"],
+    "iddat": ["Danial Latifi v Union of India", "Muslim Women Protection of Rights on Divorce Act 1986", "Section 3", "fair provision"],
+    "senior citizen": ["Maintenance and Welfare of Parents and Senior Citizens Act 2007", "Maintenance Tribunal", "Section 23 property transfer void"],
+    "parents": ["Maintenance and Welfare of Parents and Senior Citizens Act 2007", "Section 144 BNSS", "Maintenance Tribunal"],
+    "maternity": ["Maternity Benefit Act 1961", "26 weeks paid maternity leave", "Section 5", "Section 12"],
+    "dowry": ["Dowry Prohibition Act 1961", "Section 3", "Section 4", "Section 85 BNS", "Arnesh Kumar"],
+    "pocso": ["Protection of Children from Sexual Offences Act 2012", "POCSO", "minor protection", "mandatory reporting Section 19"],
+    "arbitration": ["Arbitration and Conciliation Act 1996", "Section 7", "Section 11 arbitrator", "Section 34 award"],
+    "breach of contract": ["Indian Contract Act 1872", "Section 73", "Section 74", "liquidated damages", "compensation"],
+    "defamation": ["Section 356 Bharatiya Nyaya Sanhita 2023", "IPC 499 500 replacement", "imputation reputation"],
+    "intimidation": ["Section 351 Bharatiya Nyaya Sanhita 2023", "criminal threat", "IPC 506 replacement"],
+    "breach of trust": ["Section 316 Bharatiya Nyaya Sanhita 2023", "misappropriation", "IPC 406 replacement"],
+    "vishaka": ["Vishaka v State of Rajasthan", "POSH Act 2013", "workplace sexual harassment", "Internal Committee"],
+    "satender": ["Satender Kumar Antil v CBI", "bail is the rule", "Section 35 BNSS", "regular bail"],
+    "sushila aggarwal": ["Sushila Aggarwal v State", "anticipatory bail duration", "Section 482 BNSS"],
+    "medical negligence": ["Jacob Mathew v State of Punjab", "Indian Medical Association v VP Shantha", "gross negligence", "consumer deficiency"],
 
     # ── Cheque Bounce & Banking ──
     "cheque": ["dishonour of cheque", "bounced cheque", "Section 138 Negotiable Instruments Act", "bank return memo", "30 days notice", "Section 142 NI Act"],
@@ -135,6 +166,8 @@ SYNONYM_EXPANSIONS: Dict[str, List[str]] = {
     "498a": ["Section 85 Bharatiya Nyaya Sanhita 2023", "cruelty by husband or relatives", "IPC 498A equivalent", "Arnesh Kumar notice"],
     "cybercrime": ["Information Technology Act 2000", "Section 66C identity theft", "Section 66D cheating by personation", "Helpline 1930", "cybercrime.gov.in"],
     "otp fraud": ["UPI fraud", "Section 66D IT Act", "cyber financial fraud", "freeze transaction within golden hour Helpline 1930"],
+    "upi": ["Information Technology Act 2000", "Section 66C", "Section 66D", "cyber financial fraud Helpline 1930"],
+    "bank fraud": ["Information Technology Act 2000", "Section 66C", "Section 66D", "unauthorized transaction RBI Helpline 1930"],
 
     # ── Family Law & Succession ──
     "divorce": ["Section 13B Hindu Marriage Act", "mutual consent divorce", "cooling off period six months", "mediation", "Section 13 contested grounds"],
@@ -485,36 +518,57 @@ class LegalQueryRewriter:
                 if any(w in expansion for w in ["Consumer Protection", "e-Daakhil"]):
                     domain_tags.add("CONSUMER_PROTECTION")
 
-        # English legal concept synonym expansion
+        # English legal concept synonym expansion (word-boundary safe so 'ec' doesn't match 'security', 'rent' doesn't match 'parents')
+        is_muslim_personal = any(w in lower for w in ("muslim", "shariat", "iddat", "talaq", "nikah", "mahr"))
+        is_senior_query = any(w in lower for w in ("senior citizen", "elderly", "old age", "parents"))
+        is_bank_deposit = any(w in lower for w in ("bank deposit", "fixed deposit", "fd ", "term deposit"))
+
         for keyword, synonyms in SYNONYM_EXPANSIONS.items():
-            if keyword in lower:
-                expanded_terms.extend(synonyms[:4])
-                if keyword in ["khata", "pahani", "rtc", "mutation", "phodi", "patta", "conversion", "ptcl", "plot", "plot owner", "plot ownership"]:
-                    domain_tags.add("LAND_REVENUE")
-                    domain_tags.add("PROPERTY_LAW")
-                elif keyword in ["sale deed", "gift deed", "partition", "ancestral", "easement", "encumbrance", "ownership"]:
-                    domain_tags.add("PROPERTY_LAW")
-                elif keyword in ["deposit", "landlord", "tenant", "rent", "eviction"]:
-                    domain_tags.add("TENANCY")
-                elif keyword in ["rera", "builder delay", "occupancy certificate", "apartment"]:
-                    domain_tags.add("REAL_ESTATE")
-                elif keyword in ["cheque", "bounce", "138", "sarfaesi", "loan harassment", "ombudsman"]:
-                    domain_tags.add("BANKING_FINANCE")
-                elif keyword in ["arrest", "police", "fir", "bail", "cheating", "assault"]:
-                    domain_tags.add("CRIMINAL_LAW")
-                elif keyword in ["summon", "summons", "legal summon", "warrant"]:
-                    domain_tags.add("CRIMINAL_PROCEDURE")
-                    domain_tags.add("CIVIL_PROCEDURE")
-                elif keyword in ["divorce", "maintenance", "child custody", "domestic violence"]:
-                    domain_tags.add("FAMILY_LAW")
-                elif keyword in ["consumer", "deficiency", "e-daakhil"]:
-                    domain_tags.add("CONSUMER_PROTECTION")
-                elif keyword in ["salary", "termination", "gratuity", "posh"]:
-                    domain_tags.add("LABOUR_EMPLOYMENT")
-                elif keyword in ["accident", "mact", "drink and drive", "drunk driving", "traffic", "challan", "traffic police", "traffic fine"]:
-                    domain_tags.add("MOTOR_VEHICLE_LAW")
-                elif keyword in ["cybercrime", "otp fraud"]:
-                    domain_tags.add("CYBERCRIME")
+            if not re.search(rf"\b{re.escape(keyword)}\b", lower):
+                continue
+            if keyword == "deposit" and is_bank_deposit:
+                continue
+            if keyword in ("divorce", "maintenance") and is_muslim_personal:
+                expanded_terms.extend(["Muslim Women Protection of Rights on Divorce Act 1986", "Danial Latifi", "Shah Bano", "Section 144 BNSS"])
+                domain_tags.add("FAMILY_LAW")
+                continue
+            if keyword == "maintenance" and is_senior_query:
+                expanded_terms.extend(["Maintenance and Welfare of Parents and Senior Citizens Act 2007", "Maintenance Tribunal", "Section 144 BNSS"])
+                domain_tags.add("FAMILY_LAW")
+                continue
+            if keyword == "police" and ("arrest" in lower or "custody" in lower or "detention" in lower):
+                expanded_terms.extend(["Article 22 Constitution", "DK Basu", "Section 35 BNSS", "24 hours magistrate"])
+                domain_tags.add("CRIMINAL_LAW")
+                continue
+            expanded_terms.extend(synonyms[:4])
+            if keyword in ["khata", "pahani", "rtc", "mutation", "phodi", "patta", "conversion", "ptcl", "plot", "plot owner", "plot ownership"]:
+                domain_tags.add("LAND_REVENUE")
+                domain_tags.add("PROPERTY_LAW")
+            elif keyword in ["sale deed", "gift deed", "partition", "ancestral", "easement", "encumbrance", "ownership"]:
+                domain_tags.add("PROPERTY_LAW")
+            elif keyword in ["security deposit", "deposit", "landlord", "tenant", "rent", "eviction"]:
+                domain_tags.add("TENANCY")
+            elif keyword in ["rera", "builder delay", "occupancy certificate", "apartment"]:
+                domain_tags.add("REAL_ESTATE")
+            elif keyword in ["cheque", "bounce", "138", "sarfaesi", "loan harassment", "ombudsman"]:
+                domain_tags.add("BANKING_FINANCE")
+            elif keyword in ["arrest", "police", "fir", "bail", "cheating", "assault", "defamation", "intimidation", "breach of trust", "pocso"]:
+                domain_tags.add("CRIMINAL_LAW")
+            elif keyword in ["summon", "summons", "legal summon", "warrant"]:
+                domain_tags.add("CRIMINAL_PROCEDURE")
+                domain_tags.add("CIVIL_PROCEDURE")
+            elif keyword in ["divorce", "maintenance", "child custody", "domestic violence", "triple talaq", "iddat", "senior citizen", "parents", "dowry"]:
+                domain_tags.add("FAMILY_LAW")
+            elif keyword in ["consumer", "deficiency", "e-daakhil", "medical negligence"]:
+                domain_tags.add("CONSUMER_PROTECTION")
+            elif keyword in ["salary", "termination", "gratuity", "posh", "maternity", "vishaka"]:
+                domain_tags.add("LABOUR_EMPLOYMENT")
+            elif keyword in ["accident", "mact", "drink and drive", "drunk driving", "traffic", "challan", "traffic police", "traffic fine"]:
+                domain_tags.add("MOTOR_VEHICLE_LAW")
+            elif keyword in ["cybercrime", "otp fraud", "upi", "bank fraud", "data privacy", "dpdpa"]:
+                domain_tags.add("CYBERCRIME")
+            elif keyword in ["basic structure", "kesavananda", "privacy", "puttaswamy", "maneka gandhi", "due process", "writ", "habeas corpus", "mandamus", "fundamental rights"]:
+                domain_tags.add("CONSTITUTIONAL_LAW")
 
         final_expanded = " ".join(dict.fromkeys(" ".join(expanded_terms).split()))
 

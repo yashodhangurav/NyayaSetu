@@ -4,7 +4,9 @@ import os
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.pool import StaticPool
 
 # Set testing environment variables before importing app
 os.environ["ENVIRONMENT"] = "testing"
@@ -17,9 +19,10 @@ from app.core.models import Base
 from app.main import app
 from app.modules.legal_assistant.embedding_provider import reset_embedding_provider
 
-# Isolated SQLite in-memory test database engine
+# Isolated SQLite in-memory test database engine (StaticPool shares one in-memory DB across sessions)
 test_engine = create_async_engine(
     "sqlite+aiosqlite:///:memory:",
+    poolclass=StaticPool,
     echo=False,
 )
 
@@ -31,6 +34,8 @@ TestingAsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+_schema_created = False
+
 
 @pytest.fixture
 def isolated_embedding_provider():
@@ -41,13 +46,20 @@ def isolated_embedding_provider():
 
 @pytest_asyncio.fixture
 async def setup_test_database():
-    """Only database clients need a schema. Closing the engine discards the in-memory database."""
-    try:
+    """Create schema once and truncate tables between tests for fast, isolated runs."""
+    global _schema_created
+    if not _schema_created:
         async with test_engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+        _schema_created = True
+    try:
         yield
     finally:
-        await test_engine.dispose()
+        async with test_engine.begin() as conn:
+            await conn.execute(text("PRAGMA foreign_keys=OFF"))
+            for table in reversed(Base.metadata.sorted_tables):
+                await conn.execute(table.delete())
+            await conn.execute(text("PRAGMA foreign_keys=ON"))
 
 
 @pytest_asyncio.fixture

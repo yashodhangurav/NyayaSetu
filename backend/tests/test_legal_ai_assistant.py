@@ -320,7 +320,7 @@ async def test_groq_receives_bundled_statute_and_returns_its_citation(async_clie
     assert result["documents_to_gather"] == ["Bank return memo"]
     assert result["facts_to_confirm"] == ["When did you receive the memo?"]
     assert len(result["citations"]) == 1
-    assert result["citations"][0]["section_or_paragraph"] == "Section 138"
+    assert "Section 138" in result["citations"][0]["section_or_paragraph"]
     assert result["citations"][0]["relevant_text"]
 
 

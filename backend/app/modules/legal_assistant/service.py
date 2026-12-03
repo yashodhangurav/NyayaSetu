@@ -75,6 +75,7 @@ class LegalAssistantService:
                 assessed_at=datetime.now(timezone.utc),
             )
         database_available = True
+        retrieval_source = "NONE"
         try:
             async with asyncio.timeout(3 if settings.is_development else None):
                 retrieved_chunks = await LegalRetrievalEngine.retrieve(
@@ -83,6 +84,8 @@ class LegalAssistantService:
                     jurisdiction=payload.jurisdiction,
                     max_sources=payload.max_sources,
                 )
+                if retrieved_chunks:
+                    retrieval_source = "DATABASE"
         except (OperationalError, TimeoutError):
             if not settings.is_development:
                 raise
@@ -99,7 +102,8 @@ class LegalAssistantService:
                     top_k=payload.max_sources,
                 )
             )
-            if search_res.get("results"):
+            if search_res.get("confidence_level") not in ("LOW_CONFIDENCE", "NO_MATCH") and search_res.get("results"):
+                retrieval_source = "BUNDLED_CORPUS"
                 for c in search_res.get("results", []):
                     retrieved_chunks.append({
                         "source_title": c.get("act", "Indian Statute"),
@@ -232,6 +236,8 @@ class LegalAssistantService:
             confidence_note=llm_output.get("confidence_note"),
             follow_up_suggestions=follow_ups,
             retrieved_chunks_count=len(retrieved_chunks),
+            evidence_sufficient=sources_found,
+            retrieval_source=retrieval_source,
             generation_status=generation_status,
             generation_error=generation_error,
             retry_after_seconds=retry_after_seconds,

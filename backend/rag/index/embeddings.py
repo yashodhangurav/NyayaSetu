@@ -38,7 +38,16 @@ class MultilingualLegalEmbeddingEngine:
             weight = 1.0
 
             # Boost section identifiers and act codes
-            if any(term in word for term in ["138", "108", "318", "173", "482", "35", "bns", "bnss", "cpa", "tpa", "rera"]):
+            if any(
+                term in word
+                for term in (
+                    "138", "108", "318", "173", "482", "185", "164", "166", "144",
+                    "21", "22", "32", "226", "35", "bns", "bnss", "bsa", "cpa",
+                    "tpa", "rera", "mact", "posh", "dpdpa", "rti", "pocso",
+                    "kesavananda", "puttaswamy", "maneka", "vishaka", "shayara",
+                    "satender", "danial", "senior", "custody", "privacy", "bail",
+                )
+            ):
                 weight = 3.5
             elif len(word) > 5:
                 weight = 1.8

@@ -14,12 +14,14 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, Optional
 
-from sqlalchemy import DateTime, func
+from sqlalchemy import DateTime, event, func
 from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.engine import make_url
 from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.sql import text
 
@@ -63,18 +65,71 @@ class TimestampMixin:
     )
 
 
-# Async database engine. SQLite (development default) and PostgreSQL are both supported.
-_engine_kwargs: Dict[str, Any] = {"echo": settings.DB_ECHO}
-if not settings.is_sqlite:
-    # PostgreSQL connection pool tuning (SQLite ignores/does not support these).
-    _engine_kwargs.update(
-        pool_size=settings.DB_POOL_SIZE,
-        max_overflow=settings.DB_MAX_OVERFLOW,
-        pool_timeout=settings.DB_POOL_TIMEOUT,
-        pool_pre_ping=True,
-    )
+def _ensure_sqlite_dir(database_url: str) -> None:
+    """Create the parent directory for file-backed SQLite databases if missing."""
+    try:
+        parsed = make_url(database_url)
+        if parsed.drivername.startswith("sqlite") and parsed.database and parsed.database != ":memory:":
+            Path(parsed.database).parent.mkdir(parents=True, exist_ok=True)
+    except Exception:
+        pass
 
-engine = create_async_engine(settings.DATABASE_URL, **_engine_kwargs)
+
+def _configure_sqlite_pragmas(target_engine: AsyncEngine) -> None:
+    """Enable WAL mode, foreign keys, and busy timeout on SQLite connections."""
+    if target_engine.dialect.name != "sqlite":
+        return
+
+    @event.listens_for(target_engine.sync_engine, "connect")
+    def _set_sqlite_pragmas(dbapi_connection, _connection_record) -> None:
+        cursor = dbapi_connection.cursor()
+        try:
+            cursor.execute("PRAGMA foreign_keys=ON")
+            cursor.execute("PRAGMA busy_timeout=5000")
+            cursor.execute("PRAGMA journal_mode=WAL")
+            cursor.execute("PRAGMA synchronous=NORMAL")
+        finally:
+            cursor.close()
+
+
+def _build_engine(database_url: str) -> AsyncEngine:
+    """Create an async SQLAlchemy engine tuned for either SQLite or PostgreSQL."""
+    is_sqlite_url = database_url.startswith("sqlite")
+    kwargs: Dict[str, Any] = {"echo": settings.DB_ECHO}
+    if is_sqlite_url:
+        _ensure_sqlite_dir(database_url)
+    else:
+        # PostgreSQL connection pool tuning (SQLite ignores/does not support these).
+        kwargs.update(
+            pool_size=settings.DB_POOL_SIZE,
+            max_overflow=settings.DB_MAX_OVERFLOW,
+            pool_timeout=settings.DB_POOL_TIMEOUT,
+            pool_pre_ping=True,
+        )
+
+    created = create_async_engine(database_url, **kwargs)
+    _configure_sqlite_pragmas(created)
+    return created
+
+
+def _create_initial_engine() -> AsyncEngine:
+    """Build the initial engine, falling back to local SQLite if external driver/URL fails."""
+    try:
+        return _build_engine(settings.DATABASE_URL)
+    except Exception as exc:
+        if settings.is_sqlite or not settings.LOCAL_DATABASE_FALLBACK:
+            raise
+        logger.warning(
+            f"External database engine initialization failed ({exc}); "
+            "falling back to local SQLite database."
+        )
+        settings.DATABASE_URL = settings.local_sqlite_url
+        settings.DATABASE_URL_SYNC = settings.local_sqlite_sync_url
+        return _build_engine(settings.DATABASE_URL)
+
+
+# Async database engine. Uses local SQLite by default or falls back to it automatically.
+engine: AsyncEngine = _create_initial_engine()
 
 # Centralized session factory
 AsyncSessionLocal = async_sessionmaker(
@@ -85,9 +140,62 @@ AsyncSessionLocal = async_sessionmaker(
     autoflush=False,
 )
 
+_fallback_lock = asyncio.Lock()
+_sqlite_schema_initialized = False
+
+
+async def _create_sqlite_schema() -> None:
+    """Create all ORM tables in the local SQLite database."""
+    global _sqlite_schema_initialized
+    from app.core.models import Base as ModelsBase
+
+    async with engine.begin() as conn:
+        await conn.run_sync(ModelsBase.metadata.create_all)
+    _sqlite_schema_initialized = True
+
+
+async def switch_to_local_sqlite(reason: str = "") -> None:
+    """Switch active engine and session factory to the local SQLite database."""
+    global engine, _sqlite_schema_initialized
+
+    async with _fallback_lock:
+        if settings.is_sqlite:
+            if not _sqlite_schema_initialized:
+                await _create_sqlite_schema()
+            return
+
+        old_engine = engine
+        settings.DATABASE_URL = settings.local_sqlite_url
+        settings.DATABASE_URL_SYNC = settings.local_sqlite_sync_url
+        engine = _build_engine(settings.DATABASE_URL)
+        AsyncSessionLocal.configure(bind=engine)
+        _sqlite_schema_initialized = False
+
+        try:
+            await old_engine.dispose()
+        except Exception:
+            pass
+
+        await _create_sqlite_schema()
+        detail = f" ({reason})" if reason else ""
+        logger.warning(f"Switched to local SQLite database at {settings.DATABASE_URL}{detail}")
+
+
+async def _ensure_connected_or_fallback() -> None:
+    """If using an external DB and it is unreachable, transparently switch to local SQLite."""
+    if settings.is_sqlite or not settings.LOCAL_DATABASE_FALLBACK:
+        return
+
+    try:
+        async with AsyncSessionLocal() as probe_session:
+            await asyncio.wait_for(probe_session.execute(text("SELECT 1")), timeout=2.5)
+    except Exception as exc:
+        await switch_to_local_sqlite(f"external database unavailable: {exc}")
+
 
 async def get_db() -> AsyncGenerator[AsyncSession, None]:
     """FastAPI route dependency yielding an isolated async database session with automatic commit & rollback."""
+    await _ensure_connected_or_fallback()
     async with AsyncSessionLocal() as session:
         try:
             yield session
@@ -107,6 +215,7 @@ async def get_db() -> AsyncGenerator[AsyncSession, None]:
 @asynccontextmanager
 async def get_db_context() -> AsyncGenerator[AsyncSession, None]:
     """Context manager for standalone scripts, background tasks, and migrations."""
+    await _ensure_connected_or_fallback()
     async with AsyncSessionLocal() as session:
         try:
             yield session
@@ -119,21 +228,27 @@ async def get_db_context() -> AsyncGenerator[AsyncSession, None]:
 
 
 async def initialize_database() -> None:
-    """Create the schema when running on SQLite.
+    """Initialize local SQLite or verify external database connectivity with automatic fallback.
 
-    Alembic revisions in this repository target PostgreSQL (PostGIS/pgvector),
-    so a local SQLite database is initialised directly from ORM metadata.
-    PostgreSQL deployments continue to use `alembic upgrade head`.
+    If `USE_LOCAL_DATABASE` is enabled, or if the configured external database
+    cannot be reached when `LOCAL_DATABASE_FALLBACK` is enabled, the engine
+    switches to local SQLite (`backend/nyayasetu.db`) and creates all ORM tables.
     """
     if not settings.is_sqlite:
-        return
+        if settings.USE_LOCAL_DATABASE:
+            await switch_to_local_sqlite("USE_LOCAL_DATABASE is enabled")
+            return
+        try:
+            async with AsyncSessionLocal() as probe_session:
+                await asyncio.wait_for(probe_session.execute(text("SELECT 1")), timeout=3.0)
+            return
+        except Exception as exc:
+            if not settings.LOCAL_DATABASE_FALLBACK:
+                raise
+            await switch_to_local_sqlite(f"external database unreachable: {exc}")
+            return
 
-    # Imported lazily so every model is registered on Base.metadata first.
-    from app.core.models import Base as ModelsBase
-
-    async with engine.begin() as conn:
-        await conn.run_sync(ModelsBase.metadata.create_all)
-
+    await _create_sqlite_schema()
     logger.info(f"SQLite schema ready at {settings.DATABASE_URL}")
 
 
