@@ -38,7 +38,7 @@ export function Navbar() {
     };
   }, []);
 
-  if (pathname === "/login" || pathname?.startsWith("/dashboard")) {
+  if (pathname === "/login" || pathname === "/signup" || pathname?.startsWith("/dashboard")) {
     return null;
   }
 
@@ -160,16 +160,22 @@ export function Navbar() {
             })}
           </nav>
 
-          {/* Action CTA Compound Button */}
-          <div className="hidden sm:flex items-center space-x-3">
+          {/* Action CTAs: Separate Login & Sign Up */}
+          <div className="hidden sm:flex items-center space-x-2.5">
             <Link
               href="/login"
+              className="inline-flex items-center px-3.5 py-2 border border-[#2a1c12]/30 text-[#2a1c12] hover:border-[#9a6a35] hover:text-[#9a6a35] transition-colors text-[13.5px] font-semibold rounded-[2px] cursor-pointer"
+            >
+              Login
+            </Link>
+            <Link
+              href="/signup"
               className="group inline-flex items-center bg-[#2a1c12] text-[#fffaf2] hover:bg-[#9a6a35] transition-colors rounded-[2px] overflow-hidden shadow-xs cursor-pointer"
             >
-              <span className="px-4 py-2.5 text-[14px] font-semibold tracking-tight">
-                Get Legal Help
+              <span className="px-4 py-2 text-[13.5px] font-semibold tracking-tight">
+                Sign Up
               </span>
-              <span className="flex items-center justify-center w-9 h-full py-2.5 border-l border-white/20 bg-[#fffaf2]/10 group-hover:bg-[#fffaf2]/20 transition-colors">
+              <span className="flex items-center justify-center w-8 h-full py-2 border-l border-white/20 bg-[#fffaf2]/10 group-hover:bg-[#fffaf2]/20 transition-colors">
                 <ArrowRight className="h-3.5 w-3.5" />
               </span>
             </Link>
@@ -223,16 +229,23 @@ export function Navbar() {
                 )}
               </div>
             ))}
-            <div className="pt-4 border-t border-[#e2d5c1] space-y-2.5">
+            <div className="pt-4 border-t border-[#e2d5c1] grid grid-cols-2 gap-2.5">
               <Link
                 href="/login"
                 onClick={() => setIsOpen(false)}
-                className="group flex items-center justify-between bg-[#2a1c12] text-[#fffaf2] rounded-[2px] overflow-hidden"
+                className="flex items-center justify-center border border-[#2a1c12] text-[#2a1c12] hover:bg-[#2a1c12] hover:text-[#fffaf2] transition-colors rounded-[2px] px-4 py-2.5 text-sm font-semibold"
               >
-                <span className="px-4 py-3 text-sm font-semibold">
-                  Get Legal Help
+                Login
+              </Link>
+              <Link
+                href="/signup"
+                onClick={() => setIsOpen(false)}
+                className="group flex items-center justify-between bg-[#2a1c12] text-[#fffaf2] hover:bg-[#9a6a35] transition-colors rounded-[2px] overflow-hidden"
+              >
+                <span className="px-3.5 py-2.5 text-sm font-semibold">
+                  Sign Up
                 </span>
-                <span className="flex items-center justify-center w-10 py-3 border-l border-white/20 bg-[#fffaf2]/10">
+                <span className="flex items-center justify-center w-9 py-2.5 border-l border-white/20 bg-[#fffaf2]/10">
                   <ArrowRight className="h-4 w-4" />
                 </span>
               </Link>

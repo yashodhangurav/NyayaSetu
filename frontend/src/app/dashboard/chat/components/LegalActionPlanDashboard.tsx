@@ -18,7 +18,7 @@ import type {
   ActionStepItem,
   CaseSummaryItem,
 } from "@/services/dashboard/chat-assistant";
-import { Badge, Button } from "@/components/dashboard/ui";
+import { Button } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
 
 interface LegalActionPlanDashboardProps {
@@ -183,7 +183,13 @@ export function LegalActionPlanDashboard({
   onFindAdvocate,
   onFollowUpClick,
 }: LegalActionPlanDashboardProps) {
+  const [prevPlan, setPrevPlan] = useState(plan);
   const [localSteps, setLocalSteps] = useState<ActionStepItem[]>(plan.steps);
+
+  if (plan !== prevPlan) {
+    setPrevPlan(plan);
+    setLocalSteps(plan.steps);
+  }
 
   const handleToggle = (stepId: string, completed: boolean) => {
     setLocalSteps((prev) =>
@@ -253,6 +259,11 @@ export function LegalActionPlanDashboard({
             {plan.possible_remedy && (
               <p className="mt-1.5 font-sans text-sm font-medium text-[#2a1c12]">
                 Possible remedy: {plan.possible_remedy}
+              </p>
+            )}
+            {caseSummary && caseSummary.missing_facts.length > 0 && (
+              <p className="mt-1.5 font-sans text-xs text-[#70583b]">
+                Additional details to confirm with an advocate: {caseSummary.missing_facts.join(" · ")}
               </p>
             )}
           </div>

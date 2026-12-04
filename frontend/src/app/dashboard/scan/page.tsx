@@ -87,7 +87,7 @@ export default function ScanPage() {
     pushNotification({
       title: 'Dates added to your deadlines',
       body: `${dates.length} dates from ${fileName} were added. Confirm each trigger date.`,
-      href: '/deadlines',
+      href: dh('/deadlines'),
     });
   };
 

@@ -82,23 +82,31 @@ export function HeroSection() {
               </p>
 
               <div className="flex flex-wrap items-center gap-3">
-                {/* Compound Primary Button: Get Legal Help */}
+                {/* Compound Primary Button: Create Account */}
                 <Link
-                  href="/login"
+                  href="/signup"
                   className="group inline-flex items-center bg-[#2a1c12] text-[#fffaf2] hover:bg-[#9a6a35] transition-colors rounded-[2px] overflow-hidden shadow-xs"
                 >
                   <span className="px-5 py-3 text-[14px] font-semibold tracking-tight">
-                    Get Legal Help
+                    Create Account
                   </span>
                   <span className="flex items-center justify-center w-10 h-full py-3 border-l border-white/20 bg-[#fffaf2]/10 group-hover:bg-[#fffaf2]/20 transition-colors">
                     <ArrowRight className="h-4 w-4" />
                   </span>
                 </Link>
 
-                {/* Ghost Secondary Button: Explore Legal Topics */}
+                {/* Outline Secondary Button: Existing Login */}
+                <Link
+                  href="/login"
+                  className="inline-flex items-center px-5 py-3 border-[1.5px] border-[#2a1c12] text-[#2a1c12] hover:bg-[#2a1c12] hover:text-[#fffaf2] transition-colors text-[14px] font-semibold rounded-[2px]"
+                >
+                  Login
+                </Link>
+
+                {/* Subtle Secondary Link: Explore Legal Topics */}
                 <Link
                   href="/practices"
-                  className="inline-flex items-center px-5.5 py-3 border-[1.5px] border-[#2a1c12] text-[#2a1c12] hover:bg-[#2a1c12] hover:text-[#fffaf2] transition-colors text-[14px] font-semibold rounded-[2px]"
+                  className="inline-flex items-center px-4 py-3 border border-[#e2d5c1] bg-[#fffaf2]/80 text-[#5b4a3b] hover:border-[#9a6a35] hover:text-[#2a1c12] transition-colors text-[14px] font-medium rounded-[2px]"
                 >
                   Explore Legal Topics
                 </Link>

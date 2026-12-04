@@ -16,6 +16,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, AsyncGenerator, Dict, Optional
+from urllib.parse import parse_qsl, urlsplit
 
 from sqlalchemy import DateTime, event, func
 from sqlalchemy.dialects.postgresql import UUID
@@ -92,6 +93,23 @@ def _configure_sqlite_pragmas(target_engine: AsyncEngine) -> None:
             cursor.close()
 
 
+def build_postgres_connect_args(url: str) -> Dict[str, Any]:
+    """Build Psycopg 3 connection options (including TLS for managed Cloud SQL / Supabase)."""
+    connect_args: Dict[str, Any] = {}
+    if url.startswith("sqlite"):
+        return connect_args
+
+    parsed = urlsplit(url)
+    query = {k.lower(): v for k, v in parse_qsl(parsed.query, keep_blank_values=True)}
+    hostname = (parsed.hostname or "").lower()
+
+    is_local_host = hostname in ("", "localhost", "127.0.0.1", "::1") or "/cloudsql/" in url
+    if not is_local_host and "sslmode" not in query and "host" not in query:
+        connect_args["sslmode"] = "require"
+
+    return connect_args
+
+
 def _build_engine(database_url: str) -> AsyncEngine:
     """Create an async SQLAlchemy engine tuned for either SQLite or PostgreSQL."""
     is_sqlite_url = database_url.startswith("sqlite")
@@ -105,6 +123,7 @@ def _build_engine(database_url: str) -> AsyncEngine:
             max_overflow=settings.DB_MAX_OVERFLOW,
             pool_timeout=settings.DB_POOL_TIMEOUT,
             pool_pre_ping=True,
+            connect_args=build_postgres_connect_args(database_url),
         )
 
     created = create_async_engine(database_url, **kwargs)
@@ -139,6 +158,11 @@ AsyncSessionLocal = async_sessionmaker(
     autocommit=False,
     autoflush=False,
 )
+
+# Register Cloud Firestore mirror hooks (active only when FIRESTORE_ENABLED=true outside tests)
+from app.integrations.firebase_firestore import register_firestore_sync_listeners
+
+register_firestore_sync_listeners()
 
 _fallback_lock = asyncio.Lock()
 _sqlite_schema_initialized = False
@@ -252,6 +276,9 @@ async def initialize_database() -> None:
     logger.info(f"SQLite schema ready at {settings.DATABASE_URL}")
 
 
+init_db_schema = initialize_database
+
+
 async def check_db_health() -> Dict[str, Any]:
     """Execute a health check against the configured database."""
     start_time = time.perf_counter()
@@ -291,6 +318,11 @@ async def check_db_health() -> Dict[str, Any]:
                     "vector": "not_applicable",
                     "uuid-ossp": "not_applicable",
                 }
+            if settings.FIRESTORE_ENABLED:
+                from app.integrations.firebase_firestore import check_firestore_health
+
+                fs_health = check_firestore_health()
+                health_status["extensions"]["firestore"] = str(fs_health.get("status", "unknown"))
     except (asyncio.TimeoutError, TimeoutError):
         health_status["status"] = "unreachable"
         health_status["error"] = "Database connection timed out"

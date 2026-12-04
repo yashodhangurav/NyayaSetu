@@ -1012,7 +1012,7 @@ export const notifications: NotificationItem[] = [
     body: 'Send the s.138 NI Act demand notice for your cheque bounce case.',
     at: iso(0, 8),
     read: false,
-    href: '/deadlines',
+    href: '/dashboard/deadlines',
   },
   {
     id: 'nt_2',
@@ -1020,7 +1020,7 @@ export const notifications: NotificationItem[] = [
     body: '“I have reviewed the rent agreement. The deposit clause is clear.”',
     at: iso(0, 9),
     read: false,
-    href: '/messages',
+    href: '/dashboard/messages',
   },
   {
     id: 'nt_3',
@@ -1028,7 +1028,7 @@ export const notifications: NotificationItem[] = [
     body: 'Video consultation with Ananya Rao on Saturday at 11:00 AM.',
     at: iso(-1, 17),
     read: false,
-    href: '/bookings',
+    href: '/dashboard/bookings',
   },
   {
     id: 'nt_4',
@@ -1036,7 +1036,7 @@ export const notifications: NotificationItem[] = [
     body: 'Rent Agreement 2024.pdf was shared with Ananya Rao for 7 days.',
     at: iso(-2, 14),
     read: true,
-    href: '/vault',
+    href: '/dashboard/vault',
   },
 ]
 

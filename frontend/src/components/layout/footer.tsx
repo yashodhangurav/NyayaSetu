@@ -8,7 +8,7 @@ import { practices } from "@/data/practices";
 export function Footer() {
   const pathname = usePathname();
 
-  if (pathname === "/login" || pathname?.startsWith("/dashboard")) {
+  if (pathname === "/login" || pathname === "/signup" || pathname?.startsWith("/dashboard")) {
     return null;
   }
 
@@ -94,12 +94,18 @@ export function Footer() {
             <p className="mt-4 text-xs text-[#b8a695] leading-relaxed">
               Instant preliminary legal evaluation under Indian statutory codes with Bar Council-verified advocate matching in your state.
             </p>
-            <div className="pt-4">
+            <div className="pt-4 flex flex-wrap gap-2.5">
+              <Link
+                href="/signup"
+                className="inline-block border border-[#d1a46a]/80 bg-[#9a6a35] px-4 py-2.5 text-xs uppercase tracking-wider text-[#fffaf2] hover:bg-[#b57f42] transition-colors rounded-[2px]"
+              >
+                Sign Up
+              </Link>
               <Link
                 href="/login"
-                className="inline-block border border-[#d1a46a]/60 bg-[#2f2116] px-4 py-2.5 text-xs uppercase tracking-wider text-[#f3ece1] hover:bg-[#9a6a35] hover:border-[#9a6a35] transition-colors"
+                className="inline-block border border-[#d1a46a]/60 bg-[#2f2116] px-4 py-2.5 text-xs uppercase tracking-wider text-[#f3ece1] hover:bg-[#9a6a35] hover:border-[#9a6a35] transition-colors rounded-[2px]"
               >
-                Get Legal Help
+                Login
               </Link>
             </div>
           </div>

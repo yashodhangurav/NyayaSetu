@@ -10,6 +10,7 @@ import {
   type AssistantAnswer,
   type ScanExplainResult,
 } from "@/services/dashboard/chat-assistant";
+import { explainDocument, runOcr } from "@/services/dashboard/documents";
 import { getAssistantFailure } from "@/services/dashboard/chat-error-handling";
 import { EmptyState } from "./components/EmptyState";
 import { ThinkingState } from "./components/ThinkingState";
@@ -122,33 +123,60 @@ export default function ChatPage() {
   }, []);
 
   // Handle Scan & Explain file attach
-  const handleAttachFile = (file: File) => {
-    const sizeKB = (file.size / 1024).toFixed(1) + " KB";
+  const handleAttachFile = async (file: File) => {
+    const sizeKB = `${(file.size / 1024).toFixed(1)} KB`;
     const name = file.name;
+    showToast(`Scanning ${name}...`, "info");
 
-    let whatThisIs = "Formal Statutory Demand Notice under Sec 138 NI Act / Section 106 TPA.";
-    let deadlinesFound = "15 calendar days from date of receipt to tender settlement.";
-    let amounts = "₹60,000 principal claim + 18% statutory penal interest.";
-    let whatToDoNext = "Issue a formal advocate reply denying non-wear deductions or disputed liability.";
+    try {
+      const ocr = await runOcr(file);
+      if (ocr.processingError || !ocr.text.trim()) {
+        showToast(
+          ocr.processingError ||
+            `Could not extract readable text from ${name}. Try uploading a clearer PDF or image in Document Scanner.`,
+          "warn",
+        );
+        return;
+      }
 
-    if (/agreement|lease|rent/i.test(name)) {
-      whatThisIs = "Registered Residential Tenancy Agreement under Karnataka Rent Act, 1999.";
-      deadlinesFound = "30-day notice period required before termination of tenancy.";
-      amounts = "Monthly rental ₹22,000 · Security Deposit held: ₹1,10,000.";
-      whatToDoNext = "Compile handover inspection memo and bank transaction clearance slips.";
+      const explanation = await explainDocument(ocr.text, ocr.documentId);
+      const deadlinesFound =
+        explanation.dates.length > 0
+          ? explanation.dates.map((d) => `${d.label}: ${d.value}`).join(" · ")
+          : "No explicit statutory dates or deadlines detected in the extracted text.";
+      const amounts =
+        explanation.amounts.length > 0
+          ? explanation.amounts.map((a) => `${a.label}: ${a.value}`).join(" · ")
+          : "No specific monetary figures detected in the extracted text.";
+      const nextActions =
+        explanation.obligations.length > 0 ? explanation.obligations : explanation.risks;
+      const whatToDoNext =
+        nextActions.length > 0
+          ? nextActions.join(" · ")
+          : "Review this document with an empanelled advocate before acting or responding.";
+      const baseSummary =
+        explanation.summary ||
+        explanation.documentType ||
+        `Extracted ${name} (${Math.round(ocr.confidence * 100)}% OCR confidence).`;
+
+      setActiveScanResult({
+        fileName: name,
+        fileSize: sizeKB,
+        whatThisIs: ocr.lowConfidence
+          ? `${baseSummary} (Low OCR confidence — please verify against the original document.)`
+          : baseSummary,
+        deadlinesFound,
+        amounts,
+        whatToDoNext,
+      });
+      showToast(`Scanned and analyzed ${name}`);
+    } catch (error) {
+      const message =
+        error instanceof Error && error.message
+          ? error.message
+          : `Unable to scan ${name}. Ensure the backend is running and you are signed in.`;
+      showToast(message, "warn");
     }
-
-    const mockResult: ScanExplainResult = {
-      fileName: name,
-      fileSize: sizeKB,
-      whatThisIs,
-      deadlinesFound,
-      amounts,
-      whatToDoNext,
-    };
-
-    setActiveScanResult(mockResult);
-    showToast(`Scanned and analyzed ${name}`);
   };
 
   // Handle Voice input transcript

@@ -22,6 +22,20 @@ interface AuthContextType {
     password: string;
     preferredLanguage?: string;
   }) => Promise<boolean>;
+  registerAdvocate: (data: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+    barCouncilId: string;
+    barCouncilName: string;
+    inPracticeYears: number;
+    primaryPractice: string;
+    city: string;
+    state: string;
+    pincode?: string;
+    preferredLanguage?: string;
+  }) => Promise<boolean>;
   refreshProfile: () => Promise<void>;
   logout: () => void;
   completeOnboarding: (selectedLanguage: Language) => void;
@@ -53,6 +67,12 @@ interface BackendTokenResponse {
   token_type: string;
   expires_in: number;
   user: BackendUserResponse;
+}
+
+function formatIndianPhone(phone: string): string {
+  const clean = phone.trim().replace(/\s+/g, "");
+  if (clean.startsWith("+")) return clean;
+  return `+91${clean.replace(/\D/g, "").slice(-10)}`;
 }
 
 function mapBackendUserToFrontend(bu: BackendUserResponse): User {
@@ -141,10 +161,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(mapped);
     setRole(mapped.role);
     setToken(res.access_token);
+    setOnboarded(true);
+    setLanguageState(mapped.language);
     setBackendOnline(true);
 
     try {
       localStorage.setItem("nyaysetu_user", JSON.stringify(mapped));
+      localStorage.setItem("nyaysetu_onboarded", "true");
+      localStorage.setItem("nyaysetu_lang", mapped.language);
     } catch {}
 
     return true;
@@ -157,18 +181,63 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     password: string;
     preferredLanguage?: string;
   }): Promise<boolean> => {
-    const cleanPhone = data.phone.trim().replace(/\s+/g, "");
     await api.post<BackendUserResponse>("/api/v1/auth/register", {
       account_type: "CITIZEN",
       full_name: data.fullName.trim(),
       email: data.email.trim(),
-      phone: cleanPhone.startsWith("+") ? cleanPhone : `+91${cleanPhone.slice(-10)}`,
+      phone: formatIndianPhone(data.phone),
       password: data.password,
       preferred_language: data.preferredLanguage || "en",
     });
 
     // Automatically log in after registration
     return loginWithEmail(data.email, data.password);
+  };
+
+  const registerAdvocate = async (data: {
+    fullName: string;
+    email: string;
+    phone: string;
+    password: string;
+    barCouncilId: string;
+    barCouncilName: string;
+    inPracticeYears: number;
+    primaryPractice: string;
+    city: string;
+    state: string;
+    pincode?: string;
+    preferredLanguage?: string;
+  }): Promise<boolean> => {
+    await api.post<BackendUserResponse>("/api/v1/auth/register/advocate", {
+      full_name: data.fullName.trim(),
+      email: data.email.trim(),
+      phone: formatIndianPhone(data.phone),
+      password: data.password,
+      bar_council_id: data.barCouncilId.trim().toUpperCase(),
+      bar_council_name: data.barCouncilName.trim(),
+      in_practice_years: Math.max(0, Math.floor(data.inPracticeYears)),
+      primary_practice: data.primaryPractice.trim(),
+      city: data.city.trim(),
+      state: data.state.trim(),
+      pincode: data.pincode?.trim() || undefined,
+      preferred_language: data.preferredLanguage || "en",
+    });
+
+    const loggedIn = await loginWithEmail(data.email, data.password);
+    setUser((prev) => {
+      if (!prev) return prev;
+      const next: User = {
+        ...prev,
+        barEnrolment: data.barCouncilId.trim().toUpperCase(),
+        city: data.city.trim(),
+        state: data.state.trim(),
+      };
+      try {
+        localStorage.setItem("nyaysetu_user", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    return loggedIn;
   };
 
   const loginCitizen = async (phone: string, otp: string): Promise<boolean> => {
@@ -341,6 +410,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         loginAdvocate,
         loginWithEmail,
         registerCitizen,
+        registerAdvocate,
         refreshProfile,
         logout,
         completeOnboarding,

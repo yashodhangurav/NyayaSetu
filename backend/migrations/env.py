@@ -11,6 +11,7 @@ if backend_dir not in sys.path:
     sys.path.insert(0, backend_dir)
 
 from app.core.config import settings
+from app.core.database import build_postgres_connect_args
 from app.core.models import Base
 
 config = context.config
@@ -38,9 +39,11 @@ def run_migrations_offline() -> None:
 
 def run_migrations_online() -> None:
     """Run migrations in 'online' mode using the Psycopg 3 synchronous engine."""
+    sync_url = settings.sync_database_url
     connectable = create_engine(
-        settings.sync_database_url,
+        sync_url,
         poolclass=pool.NullPool,
+        connect_args=build_postgres_connect_args(sync_url),
     )
 
     with connectable.connect() as connection:

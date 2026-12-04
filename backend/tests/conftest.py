@@ -13,6 +13,7 @@ os.environ["ENVIRONMENT"] = "testing"
 os.environ["DEBUG"] = "true"
 os.environ["SECRET_KEY"] = "test-secret-key-32-characters-long-min-jwt-secret-testing"
 os.environ["AI_PROVIDER"] = "mock"
+os.environ["FIRESTORE_ENABLED"] = "false"
 
 from app.core.database import get_db
 from app.core.models import Base

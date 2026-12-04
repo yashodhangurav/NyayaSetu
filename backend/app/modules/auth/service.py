@@ -101,6 +101,8 @@ class AuthService:
             password_hash=hashed_pwd,
             role="ADVOCATE",
             preferred_language=req.preferred_language or "en",
+            city=req.city.strip(),
+            state=req.state.strip(),
         )
         db.add(user)
         await db.flush()

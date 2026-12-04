@@ -56,12 +56,14 @@ def main():
     print("\n=== TESTING FULL SERVICE (ask_legal_assistant) ===")
     from app.modules.legal_assistant.service import LegalAssistantService
     from app.modules.legal_assistant.schemas import LegalAskRequest
-    from app.core.database import AsyncSessionLocal
+    import app.core.models  # noqa: F401 - register all SQLAlchemy relationship targets
+    from app.core.database import AsyncSessionLocal, initialize_database
 
     async def run_service_test():
+        await initialize_database()
         async with AsyncSessionLocal() as session:
             for q in ["what is fine for drink and drive", "change of plot owner", "got a legal summon"]:
-                payload = LegalAskRequest(query=q, language="en")
+                payload = LegalAskRequest(query=q, preferred_language="en")
                 res = await LegalAssistantService.ask(
                     db=session,
                     payload=payload,

@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import List, Optional, Union
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -9,6 +10,29 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # SQLite file paths so the database is the same file regardless of the
 # directory the server is launched from.
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
+
+
+def normalize_postgres_url(value: str) -> str:
+    """Normalize PostgreSQL URLs to Psycopg 3 and strip unsupported query flags."""
+    url = value.strip()
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql+asyncpg://"):
+        url = url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
+    elif url.startswith("postgresql+psycopg2://"):
+        url = url.replace("postgresql+psycopg2://", "postgresql+psycopg://", 1)
+
+    if url.startswith("postgresql+psycopg://") and "?" in url:
+        parts = urlsplit(url)
+        filtered = [
+            (k, v)
+            for k, v in parse_qsl(parts.query, keep_blank_values=True)
+            if k.lower() not in {"pgbouncer", "connection_limit"}
+        ]
+        url = urlunsplit((parts.scheme, parts.netloc, parts.path, urlencode(filtered), parts.fragment))
+    return url
 
 
 class Settings(BaseSettings):
@@ -70,16 +94,10 @@ class Settings(BaseSettings):
         """Normalize database URLs and anchor relative SQLite paths to the backend root."""
         if not value or not str(value).strip():
             return cls._resolve_sqlite_url("sqlite+aiosqlite:///./nyaysetu.db")
-        value = str(value).strip()
-        if value.startswith("postgresql://"):
-            return value.replace("postgresql://", "postgresql+psycopg://", 1)
-        if value.startswith("postgres://"):
-            return value.replace("postgres://", "postgresql+psycopg://", 1)
-        if value.startswith("postgresql+asyncpg://"):
-            return value.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-        if value.startswith("sqlite"):
-            return cls._resolve_sqlite_url(value)
-        return value
+        raw = str(value).strip()
+        if raw.startswith("sqlite"):
+            return cls._resolve_sqlite_url(raw)
+        return normalize_postgres_url(raw)
 
     @property
     def local_sqlite_url(self) -> str:
@@ -117,6 +135,11 @@ class Settings(BaseSettings):
             return value
 
     @property
+    def BASE_DIR(self) -> Path:
+        """Absolute path to the backend directory."""
+        return BACKEND_ROOT
+
+    @property
     def is_sqlite(self) -> bool:
         """True when the active database is SQLite."""
         return self.DATABASE_URL.startswith("sqlite")
@@ -125,20 +148,16 @@ class Settings(BaseSettings):
     def sync_database_url(self) -> str:
         """Derive a synchronous URL for Alembic migrations."""
         if self.DATABASE_URL_SYNC and self.DATABASE_URL_SYNC.strip():
-            url = self.DATABASE_URL_SYNC
-            if url.startswith("postgresql+asyncpg://"):
-                return url.replace("postgresql+asyncpg://", "postgresql+psycopg://", 1)
-            if url.startswith("postgresql://"):
-                return url.replace("postgresql://", "postgresql+psycopg://", 1)
+            url = self.DATABASE_URL_SYNC.strip()
             if url.startswith("sqlite+aiosqlite://"):
                 return self._resolve_sqlite_url(url.replace("sqlite+aiosqlite://", "sqlite://", 1))
             if url.startswith("sqlite://"):
                 return self._resolve_sqlite_url(url)
-            return url
-        fallback = self.DATABASE_URL.replace("postgresql+psycopg://", "postgresql+psycopg://", 1)
+            return normalize_postgres_url(url)
+        fallback = self.DATABASE_URL
         if fallback.startswith("sqlite+aiosqlite://"):
             return self._resolve_sqlite_url(fallback.replace("sqlite+aiosqlite://", "sqlite://", 1))
-        return fallback
+        return normalize_postgres_url(fallback)
 
     DB_POOL_SIZE: int = 10
     DB_MAX_OVERFLOW: int = 20
@@ -148,6 +167,13 @@ class Settings(BaseSettings):
     # Supabase Integration
     SUPABASE_URL: str = ""
     SUPABASE_PUBLISHABLE_KEY: str = "sb_publishable_AghcSMNgQd1JlABKevbIGA_wROA32fu"
+
+    # Firebase Cloud Firestore Integration (Mirror SQLAlchemy commits to Firestore)
+    FIRESTORE_ENABLED: bool = False
+    FIREBASE_PROJECT_ID: str = "nyayasetu-15060"
+    FIRESTORE_DATABASE_ID: str = "nyayasetu"
+    FIREBASE_SERVICE_ACCOUNT_PATH: Optional[str] = "./firebase-service-account.json"
+    FIREBASE_SERVICE_ACCOUNT_JSON: Optional[str] = None
 
     # AI, Embeddings & Reranker Configuration
     AI_PROVIDER: str = "mock"  # "groq", "gemini" or "mock"

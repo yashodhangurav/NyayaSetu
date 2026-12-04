@@ -8,7 +8,7 @@ import { Badge, Button } from "@/components/dashboard/ui";
 interface InteractiveAssessmentCardProps {
   questions: AssessmentQuestionItem[];
   caseSummary?: CaseSummaryItem;
-  onSubmitAnswers: (answers: Record<string, any>) => void;
+  onSubmitAnswers: (answers: Record<string, string | string[]>) => void;
   onSkip: () => void;
   isSubmitting?: boolean;
 }
@@ -20,18 +20,20 @@ export function InteractiveAssessmentCard({
   onSkip,
   isSubmitting = false,
 }: InteractiveAssessmentCardProps) {
-  const [answers, setAnswers] = useState<Record<string, any>>({});
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
   const [activeStep, setActiveStep] = useState(0);
 
   if (!questions || questions.length === 0) return null;
 
   const currentQ = questions[activeStep] || questions[0];
+  const currentAnswer = answers[currentQ.field_key];
   const total = questions.length;
   const isLast = activeStep === total - 1;
 
   const handleSelectOption = (fieldKey: string, val: string, isMulti = false) => {
     if (isMulti) {
-      const currentArr: string[] = answers[fieldKey] || [];
+      const existing = answers[fieldKey];
+      const currentArr: string[] = Array.isArray(existing) ? existing : [];
       const updated = currentArr.includes(val)
         ? currentArr.filter((item) => item !== val)
         : [...currentArr, val];
@@ -96,7 +98,7 @@ export function InteractiveAssessmentCard({
             {currentQ.type === "text" || currentQ.type === "date" ? (
               <input
                 type={currentQ.type === "date" ? "date" : "text"}
-                value={answers[currentQ.field_key] || ""}
+                value={typeof currentAnswer === "string" ? currentAnswer : ""}
                 onChange={(e) => handleTextChange(currentQ.field_key, e.target.value)}
                 placeholder="Enter details here..."
                 className="w-full rounded-[2px] border border-[#cfc3b0] bg-white px-3.5 py-2.5 font-sans text-sm text-[#2a1c12] outline-none transition focus:border-[#966931] focus:ring-1 focus:ring-[#966931]"
@@ -106,8 +108,8 @@ export function InteractiveAssessmentCard({
                 {currentQ.options.map((option, idx) => {
                   const isMulti = currentQ.type === "multiple_choice";
                   const isSelected = isMulti
-                    ? (answers[currentQ.field_key] || []).includes(option)
-                    : answers[currentQ.field_key] === option;
+                    ? Array.isArray(currentAnswer) && currentAnswer.includes(option)
+                    : currentAnswer === option;
 
                   return (
                     <button

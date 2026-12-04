@@ -86,7 +86,7 @@ export default function CaseProgressPage() {
     pushNotification({
       title: 'Inquiry transmitted to assigned advocate',
       body: 'Adv. Ananya Rao will respond in your secure messages channel.',
-      href: '/messages',
+      href: dh('/messages'),
     });
   };
 

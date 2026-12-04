@@ -84,7 +84,7 @@ export interface LegalAidInfoItem {
 export interface CaseSummaryItem {
   dispute_category: string;
   jurisdiction: Record<string, string>;
-  confirmed_facts: Record<string, any>;
+  confirmed_facts: Record<string, unknown>;
   missing_facts: string[];
   assessment_status: string;
 }
@@ -270,9 +270,9 @@ export async function getAssistantAnswer(
   options?: {
     conversationId?: string;
     caseId?: string;
-    assessmentAnswers?: Record<string, any>;
+    assessmentAnswers?: Record<string, unknown>;
     actionType?: string;
-    actionPayload?: Record<string, any>;
+    actionPayload?: Record<string, unknown>;
   },
 ): Promise<AssistantAnswer> {
   const trimmed = query.trim();
@@ -349,7 +349,7 @@ export async function getAssistantAnswer(
 
 export async function submitAssessmentAnswers(
   conversationId: string,
-  answers: Record<string, any>,
+  answers: Record<string, unknown>,
   preferredLanguage?: string,
   signal?: AbortSignal,
 ): Promise<AssistantAnswer> {
@@ -363,7 +363,7 @@ export async function submitAssessmentAnswers(
 export async function executeAssistantAction(
   conversationId: string,
   actionType: string,
-  actionPayload?: Record<string, any>,
+  actionPayload?: Record<string, unknown>,
   preferredLanguage?: string,
   signal?: AbortSignal,
 ): Promise<AssistantAnswer> {
