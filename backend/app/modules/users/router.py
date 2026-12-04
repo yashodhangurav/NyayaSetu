@@ -204,7 +204,7 @@ async def download_exported_data(
         content=content,
         media_type="application/json",
         headers={
-            "Content-Disposition": f'attachment; filename="nyayasetu_export_{export_id}.json"',
+            "Content-Disposition": f'attachment; filename="nyaysetu_export_{export_id}.json"',
         },
     )
 

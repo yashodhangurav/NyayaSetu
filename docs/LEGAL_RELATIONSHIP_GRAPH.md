@@ -1,4 +1,4 @@
-# NyayaSetu — Legal Relationship Knowledge Layer
+# NyaySetu — Legal Relationship Knowledge Layer
 
 **Specification Reference:** Section 27 (Indian Legal Relationship Architecture)  
 **Database Implementation:** `backend/app/modules/legal_knowledge/models.py` (`LegalRelationship`)  

@@ -190,7 +190,7 @@ class UserService:
         consents = (await db.scalars(consents_stmt)).all()
 
         payload: Dict[str, Any] = {
-            "nyayasetu_export_version": "1.0",
+            "nyaysetu_export_version": "1.0",
             "statutory_basis": "Digital Personal Data Protection Act, 2023 §11 (Right to Data Portability)",
             "exported_at": now.isoformat(),
             "profile": {
@@ -312,9 +312,9 @@ class UserService:
         user_agent: Optional[str] = None,
     ) -> AccountDeleteResponse:
         """Execute DPDP Act Section 12 erasure with statutory retention safeguards."""
-        if confirmation.strip() != "CONFIRM_DELETE_NYAYASETU_ACCOUNT":
+        if confirmation.strip() != "CONFIRM_DELETE_NYAYSETU_ACCOUNT":
             raise BadRequestException(
-                "Account deletion requires explicit confirmation string: 'CONFIRM_DELETE_NYAYASETU_ACCOUNT'"
+                "Account deletion requires explicit confirmation string: 'CONFIRM_DELETE_NYAYSETU_ACCOUNT'"
             )
 
         now = datetime.now(timezone.utc)
@@ -359,7 +359,7 @@ class UserService:
         if has_legal_records:
             # Under DPDP §12(3) and Limitation Act 1963, case filings must be preserved in restricted escrow
             user.full_name = "Anonymized Citizen [Account Purged]"
-            user.email = f"purged_{user.id.hex[:12]}@deleted.nyayasetu.local"
+            user.email = f"purged_{user.id.hex[:12]}@deleted.nyaysetu.local"
             user.phone = f"+9100000{user.id.hex[:5]}"
             user.password_hash = "PURGED_ACCOUNT_PASSWORD_INACCESSIBLE"
             user.is_active = False
@@ -373,7 +373,7 @@ class UserService:
         else:
             # Standalone citizen with no court matters or financial appointments
             user.full_name = "Deleted Citizen"
-            user.email = f"deleted_{user.id.hex[:12]}@deleted.nyayasetu.local"
+            user.email = f"deleted_{user.id.hex[:12]}@deleted.nyaysetu.local"
             user.phone = f"+9100000{user.id.hex[:5]}"
             user.password_hash = "DELETED"
             user.is_active = False

@@ -8,25 +8,25 @@ import { AuthProvider } from "@/lib/auth-context";
 
 export const metadata: Metadata = {
   title: {
-    default: "NyayaSetu (न्यायसेतु) · AI Legal Advisor & Advocate Matching Platform · India",
-    template: "%s · NyayaSetu India",
+    default: "NyaySetu (न्यायसेतु) · AI Legal Advisor & Advocate Matching Platform · India",
+    template: "%s · NyaySetu India",
   },
   description:
     "AI-Powered Legal Advisor and Advocate Matching Platform for India. Helping citizens understand legal problems in simple language, assess their legal situation, discover verified advocates, and manage court cases across 6 Indian languages.",
-  authors: [{ name: "NyayaSetu Technologies (India) Pvt. Ltd." }],
-  creator: "NyayaSetu India",
-  publisher: "NyayaSetu India",
+  authors: [{ name: "NyaySetu Technologies (India) Pvt. Ltd." }],
+  creator: "NyaySetu India",
+  publisher: "NyaySetu India",
   formatDetection: {
     email: true,
     address: true,
     telephone: true,
   },
   openGraph: {
-    title: "NyayaSetu · AI Legal Advisor & Advocate Matching Platform · India",
+    title: "NyaySetu · AI Legal Advisor & Advocate Matching Platform · India",
     description:
       "Understand your legal situation, explore your options, and connect with verified advocates across District Courts, High Courts, and the Supreme Court of India.",
-    url: "https://nyayasetu.in",
-    siteName: "NyayaSetu India",
+    url: "https://nyaysetu.in",
+    siteName: "NyaySetu India",
     locale: "en_IN",
     type: "website",
     images: [
@@ -34,13 +34,13 @@ export const metadata: Metadata = {
         url: "https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&q=80&w=1200",
         width: 1200,
         height: 630,
-        alt: "NyayaSetu · AI-Powered Legal Advisor & Advocate Matching Platform for India",
+        alt: "NyaySetu · AI-Powered Legal Advisor & Advocate Matching Platform for India",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "NyayaSetu · AI Legal Advisor & Advocate Matching Platform · India",
+    title: "NyaySetu · AI Legal Advisor & Advocate Matching Platform · India",
     description: "Legal Help Should Be Clear. Justice Should Be Accessible. Connecting citizens with verified counsel across India.",
     images: ["https://images.unsplash.com/photo-1589829545856-d10d557cf95f?auto=format&fit=crop&q=80&w=1200"],
   },

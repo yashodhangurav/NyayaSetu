@@ -100,7 +100,7 @@ class DocumentExplanationResponse(BaseModel):
     sources_found: bool = Field(False, description="Whether statutory context was retrieved and verified")
     disclaimer: str = Field(
         default=(
-            "NyayaSetu provides an AI-assisted preliminary legal assessment and document explanation. "
+            "NyaySetu provides an AI-assisted preliminary legal assessment and document explanation. "
             "It is not a law firm and does not provide legal advice. "
             "Please review extracted values and consult an empanelled advocate before acting."
         ),

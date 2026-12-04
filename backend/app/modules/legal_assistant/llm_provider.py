@@ -30,6 +30,19 @@ GENERATION_TIMEOUT_MESSAGE = "The AI service took too long to respond. Please tr
 GENERATION_ERROR_MESSAGE = "The AI service returned an unusable response. Please try again shortly."
 
 
+def insufficient_evidence(language: str) -> Dict[str, Any]:
+    messages = {
+        "en": "I couldn’t find a verified passage that answers this question.",
+        "hi": "मुझे इस प्रश्न का उत्तर देने वाला कोई सत्यापित कानूनी स्रोत नहीं मिला।",
+        "kn": "ಈ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸುವ ಪರಿಶೀಲಿಸಿದ ಕಾನೂನು ಮೂಲ ಸಿಗಲಿಲ್ಲ.",
+    }
+    return {
+        "answer": messages.get(language, messages["en"]),
+        "generation_status": "insufficient_evidence",
+        "sources_found": False,
+    }
+
+
 def structured_generation_error(
     status: str,
     message: str,
@@ -663,7 +676,7 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
                 "risks": ["Without readable text, limitation periods or liabilities cannot be determined."],
                 "citations": [],
                 "sources_found": False,
-                "disclaimer": "NyayaSetu document scanner provides informational analysis only and does not constitute formal legal advice.",
+                "disclaimer": "NyaySetu document scanner provides informational analysis only and does not constitute formal legal advice.",
                 "confidence": 0.0,
                 "extracted_text_snippet": raw_text[:200],
             }
@@ -841,7 +854,7 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
             "citations": cited_references,
             "sources_found": sources_found,
             "disclaimer": (
-                "NyayaSetu provides an AI-assisted preliminary legal assessment and document explanation. "
+                "NyaySetu provides an AI-assisted preliminary legal assessment and document explanation. "
                 "It is not a law firm and does not provide legal advice. "
                 "Submitting a document does not create an advocate-client relationship."
             ),
@@ -869,9 +882,9 @@ class GroundedLegalAnswerSchema(BaseModel):
         ...,
         description="True if the provided context directly addresses the question with verified statutory provisions; False otherwise.",
     )
-    cited_sections: List[str] = Field(
+    cited_source_numbers: List[int] = Field(
         default_factory=list,
-        description="List of section numbers cited in the answer that exist in the context (e.g. ['Section 138', 'Section 141']). Do not include sections not present in context.",
+        description="Numbers of the supplied passages supporting the answer, starting at 1.",
     )
     suggested_next_steps: List[str] = Field(
         default_factory=list,
@@ -964,7 +977,7 @@ class GeminiLLMProvider(BaseLLMProvider):
             lang_directive = "Kannada (ಕನ್ನಡ)"
 
         return (
-            "You are the NyayaSetu Grounded AI Legal Assistant for Indian Law (न्यायसेतु).\n"
+            "You are the NyaySetu Grounded AI Legal Assistant for Indian Law (न्यायसेतु).\n"
             "Your purpose is to provide citizens and advocates with accessible, accurate statutory explanations "
             "derived strictly from verified Indian legal sources (Bare Acts and published judgments).\n\n"
             "MANDATORY OPERATIONAL INSTRUCTIONS:\n"
@@ -987,11 +1000,10 @@ class GeminiLLMProvider(BaseLLMProvider):
             "   - IMPORTANT: A high similarity score does not prove that a legal provision applies to the user's specific situation. Do not claim that every retrieved section is applicable law for the user's case.\n"
             "   - Clearly distinguish general statutory requirements from case-specific conclusions.\n\n"
             "5. LIMITATIONS & MISSING FACTS:\n"
-            "   - Explicitly list crucial missing facts, dates, or documents needed for a complete legal evaluation (e.g., date of receipt of notice, original invoices, jurisdiction).\n"
+            "   - Answer the precise question first. Ask for a fact only if it changes the requested answer.\n"
             "   - Do not make definitive conclusions without necessary facts.\n\n"
             "6. ACTIONABLE NEXT STEPS & ADVOCATE CONSULTATION:\n"
-            "   - Suggest reasonable, objective procedural steps (e.g., preserving documentary evidence, observing statutory notice timeframes).\n"
-            "   - Always advise consulting an empanelled, verified advocate for court representation.\n"
+            "   - Include steps only for questions about what to do. Leave irrelevant lists empty.\n"
             "   - NEVER guarantee court outcomes, bail grant, or trial results.\n\n"
             f"7. TARGET LANGUAGE:\n"
             f"   - Respond in {lang_directive}.\n"
@@ -1072,66 +1084,6 @@ class GeminiLLMProvider(BaseLLMProvider):
                     pass
             raise ValueError(f"Failed to parse structured JSON from LLM response: {exc}") from exc
 
-    def _build_claimed_references(
-        self,
-        structured_data: GroundedLegalAnswerSchema,
-        retrieved_chunks: List[Dict[str, Any]],
-    ) -> List[Dict[str, Any]]:
-        """Map LLM cited sections to authentic retrieved chunks with metadata."""
-        claimed_refs: List[Dict[str, Any]] = []
-        seen_keys = set()
-
-        normalized_cited = [
-            re.sub(r"(?i)\bsection\s*", "", s).strip().lower()
-            for s in structured_data.cited_sections
-        ]
-
-        for chunk in retrieved_chunks:
-            sec = (chunk.get("section_number") or "").strip()
-            sec_clean = re.sub(r"(?i)\bsection\s*", "", sec).strip().lower()
-            heading = (chunk.get("clause_heading") or "").strip()
-            title = (chunk.get("source_title") or "Indian Statute").strip()
-
-            is_cited = False
-            if sec_clean and any(sec_clean == nc or nc in sec_clean for nc in normalized_cited):
-                is_cited = True
-            elif sec and (sec.lower() in structured_data.answer.lower()):
-                is_cited = True
-            elif structured_data.sources_found and not structured_data.cited_sections:
-                is_cited = True
-
-            ref_key = f"{title}_{sec}"
-            if is_cited and ref_key not in seen_keys:
-                seen_keys.add(ref_key)
-                claimed_refs.append({
-                    "source_title": title,
-                    "source_type": chunk.get("source_type", "BARE_ACT"),
-                    "act_or_judgment_identifier": chunk.get("act_or_judgment_identifier") or chunk.get("citation"),
-                    "section_or_paragraph": sec,
-                    "clause_heading": heading,
-                    "official_source_url": chunk.get("official_source_url"),
-                    "content_checksum": chunk.get("content_checksum"),
-                })
-
-        # Detect sections cited by model that are NOT in the retrieved chunks
-        chunk_secs_clean = {
-            re.sub(r"(?i)\bsection\s*", "", (c.get("section_number") or "")).strip().lower()
-            for c in retrieved_chunks
-        }
-        for model_sec in structured_data.cited_sections:
-            m_clean = re.sub(r"(?i)\bsection\s*", "", model_sec).strip().lower()
-            if m_clean and m_clean not in chunk_secs_clean:
-                claimed_refs.append({
-                    "source_title": "Unverified / Hallucinated Source",
-                    "source_type": "UNKNOWN",
-                    "section_or_paragraph": model_sec,
-                    "clause_heading": None,
-                    "official_source_url": None,
-                    "content_checksum": None,
-                })
-
-        return claimed_refs
-
     def generate_legal_answer(
         self,
         query: str,
@@ -1141,30 +1093,7 @@ class GeminiLLMProvider(BaseLLMProvider):
     ) -> Dict[str, Any]:
         # 1. Handle missing retrieved context safely
         if not retrieved_chunks:
-            return {
-                "answer": (
-                    "No verified legal sources found in the knowledge base addressing this specific query. "
-                    "The available legal knowledge base does not contain sufficient verified statutory information "
-                    "to address this specific legal question reliably. Under platform safety rules, NyayaSetu will not "
-                    "generate speculative or ungrounded legal statements without supporting Bare Acts or published judicial decisions.\n\n"
-                    "To help provide a more accurate assessment, please specify:\n"
-                    "1. The relevant Indian state or territorial jurisdiction.\n"
-                    "2. The specific Act, transaction type, or date of the incident.\n"
-                    "3. Any notices, agreements, or court orders received.\n\n"
-                    "Note: A high semantic similarity score does not prove that a statutory provision applies to your specific situation. "
-                    "For formal legal advice or representation, please consult an empanelled, verified advocate."
-                ),
-                "legal_topic": "Uncovered Domain / Insufficient Context",
-                "sources_found": False,
-                "cited_references": [],
-                "suggested_next_steps": [
-                    "Provide additional matter facts (e.g., date of cause of action, agreements executed, state).",
-                    "Consult an empanelled advocate for matter-specific legal representation.",
-                ],
-                "limitations_and_missing_facts": [
-                    "No verified statutory records found matching the query in the current knowledge base."
-                ],
-            }
+            return insufficient_evidence(language)
 
         if not self._client:
             return structured_generation_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
@@ -1199,11 +1128,16 @@ class GeminiLLMProvider(BaseLLMProvider):
             # 3. Parse and validate JSON structure
             structured_data = self._parse_structured_response(raw_response_text)
 
-            # 4. Map citations back to verified retrieved chunks
-            claimed_references = self._build_claimed_references(
-                structured_data=structured_data,
-                retrieved_chunks=retrieved_chunks,
-            )
+            numbers = set(structured_data.cited_source_numbers)
+            if not structured_data.sources_found or not numbers:
+                return insufficient_evidence(language)
+            if any(number < 1 or number > len(retrieved_chunks) for number in numbers):
+                return structured_generation_error("generation_error", GENERATION_ERROR_MESSAGE)
+            claimed_references = [
+                {**chunk, "section_or_paragraph": chunk.get("section_number")}
+                for number, chunk in enumerate(retrieved_chunks, start=1)
+                if number in numbers
+            ]
 
             return {
                 "answer": structured_data.answer,
@@ -1252,7 +1186,7 @@ class GeminiLLMProvider(BaseLLMProvider):
         context_str = "\n\n".join(context_blocks) if context_blocks else "No specific statutory chunks found."
 
         prompt = (
-            f"You are NyayaSetu's legal document analysis engine. Analyze the following actual document text:\n\n"
+            f"You are NyaySetu's legal document analysis engine. Analyze the following actual document text:\n\n"
             f"DOCUMENT FILENAME: {file_name}\n\n"
             f"--- EXTRACTED DOCUMENT TEXT ---\n{extracted_text}\n--- END DOCUMENT TEXT ---\n\n"
             f"--- RETRIEVED STATUTORY CONTEXT ---\n{context_str}\n--- END STATUTORY CONTEXT ---\n\n"
@@ -1306,7 +1240,7 @@ class GeminiLLMProvider(BaseLLMProvider):
                         "citations": claimed_refs,
                         "sources_found": len(claimed_refs) > 0,
                         "disclaimer": (
-                            "NyayaSetu provides an AI-assisted preliminary legal assessment and document explanation. "
+                            "NyaySetu provides an AI-assisted preliminary legal assessment and document explanation. "
                             "It is not a law firm and does not provide legal advice. "
                             "Submitting a document does not create an advocate-client relationship."
                         ),
@@ -1442,7 +1376,7 @@ class GroqLLMProvider(BaseLLMProvider):
             self._output_usage.append((time.monotonic(), max(0, int(tokens))))
 
     @staticmethod
-    def _compact_context(context_chunks: List[Dict[str, Any]]) -> str:
+    def _compact_context(context_chunks: List[Dict[str, Any]]) -> Tuple[str, int]:
         max_chunks = max(1, int(settings.GROQ_MAX_CONTEXT_CHUNKS))
         max_chunk_chars = max(200, int(settings.GROQ_MAX_CHUNK_CHARS))
         max_context_chars = max(500, int(settings.GROQ_MAX_CONTEXT_CHARS))
@@ -1465,7 +1399,7 @@ class GroqLLMProvider(BaseLLMProvider):
             used += len(block) + 2
             if used >= max_context_chars:
                 break
-        return "\n\n".join(blocks)
+        return "\n\n".join(blocks), len(blocks)
 
     @classmethod
     def _compact_history(cls, conversation_context: Optional[Dict[str, Any]]) -> str:
@@ -1500,17 +1434,21 @@ class GroqLLMProvider(BaseLLMProvider):
     def _system_prompt(language: str) -> str:
         target_lang = "Kannada" if language == "kn" else ("Hindi" if language == "hi" else "English")
         return (
-            "You are NyayaSetu's legal information assistant for India. Use only the numbered retrieved passages "
+            "You are NyaySetu's legal information assistant for India. Use only the numbered retrieved passages "
             "and verified session facts. Never invent a section, case, date, fee, forum, or deadline. If an older law "
             "appears, mention its replacement only when the retrieved text does. Preserve every stated exception or "
             "condition that changes the answer. Give information, not legal advice, and never promise an outcome.\n"
-            f"Reply in {target_lang}, except decision_badge which stays in English. Keep answer to 1-2 sentences; "
-            "legal_points to 1-4 short items; next_steps to 1-3 verb-first actions; follow_ups to at most 2 items. "
-            "Cite only passage numbers. Add documents or fact questions only when they change the answer. No markdown.\n"
+            f"Reply in {target_lang}, except decision_badge which stays in English. Answer the exact question first, "
+            "respecting the requested scope and length. When the user asks for only a short answer, put it in answer, "
+            "put the passage numbers in cited_source_numbers, and leave every optional section empty. "
+            "Use legal_points only for distinct supporting details; each has explanation and a 1-based source_number. "
+            "Include steps, documents, questions or follow-ups "
+            "only if needed for this inquiry; otherwise use empty arrays. Set deadline to null unless a specific "
+            "deadline is requested and supported by the facts and passages. No markdown.\n"
             "Return exactly one valid JSON object with this shape:\n"
             '{"answer":"...","decision_badge":"Self-help first",'
-            '"legal_points":[{"explanation":"...","source_number":1}],'
-            '"next_steps":["..."],"documents_to_gather":[],"facts_to_confirm":[],'
+            '"legal_points":[],'
+            '"next_steps":[],"documents_to_gather":[],"facts_to_confirm":[],'
             '"deadline":null,"cited_source_numbers":[1],"confidence_level":"HIGH",'
             '"confidence_note":null,"follow_ups":[]}. '
             "deadline may be null or an object with title, statutory_basis, target_date, days_remaining. "
@@ -1526,12 +1464,10 @@ class GroqLLMProvider(BaseLLMProvider):
     ) -> Dict[str, Any]:
         """Generate a bounded, grounded answer with explicit provider-failure states."""
         if not retrieved_chunks:
-            result = self._fallback.generate_legal_answer(query, retrieved_chunks, language, conversation_context)
-            result.setdefault("generation_status", "insufficient_evidence")
-            return result
+            return insufficient_evidence(language)
 
-        context_chunks = retrieved_chunks[: max(1, int(settings.GROQ_MAX_CONTEXT_CHUNKS))]
-        context_str = self._compact_context(context_chunks)
+        context_str, visible_sources = self._compact_context(retrieved_chunks)
+        context_chunks = retrieved_chunks[:visible_sources]
         history_str = self._compact_history(conversation_context)
         user_prompt = (
             f"CITIZEN INQUIRY: {query}\n\n"
@@ -1607,70 +1543,39 @@ class GroqLLMProvider(BaseLLMProvider):
                 logger.warning("Groq provider rejected the request with HTTP %s", response.status_code)
                 return self._structured_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
 
-            payload = response.json()
-            usage = payload.get("usage") if isinstance(payload, dict) else None
-            completed_tokens = max_tokens
-            if isinstance(usage, dict):
-                completed_tokens = int(
-                    usage.get("completion_tokens") or usage.get("output_tokens") or max_tokens
-                )
-            self._record_output_tokens(completed_tokens)
-
             try:
+                payload = response.json()
+                usage = payload.get("usage") or {}
+                self._record_output_tokens(int(usage.get("completion_tokens") or usage.get("output_tokens") or max_tokens))
                 choice = payload["choices"][0]
                 if choice.get("finish_reason") != "stop":
                     raise ValueError("Groq returned an incomplete legal answer")
-                raw_content = choice["message"]["content"]
-                try:
-                    parsed = GroqLegalAnswer.model_validate_json(raw_content)
-                except Exception as parse_exc:
-                    logger.warning(
-                        "Groq parse failure (%s). Raw content (first 600 chars): %s",
-                        type(parse_exc).__name__,
-                        raw_content[:600],
-                    )
-                    raise
-                if not parsed.legal_points and not parsed.cited_source_numbers:
-                    return self._structured_error(
-                        "insufficient_evidence",
-                        "The retrieved material does not sufficiently support a legal answer. "
-                        "Please provide the jurisdiction, relevant dates, and any notice or order you received, "
-                        "then consult an empanelled advocate.",
-                        retryable=False,
-                    )
-
-                points = []
+                parsed = GroqLegalAnswer.model_validate_json(choice["message"]["content"])
                 source_numbers = set(parsed.cited_source_numbers)
-                for point in parsed.legal_points:
-                    if point.source_number < 1 or point.source_number > len(context_chunks):
-                        # Out-of-range source reference — skip rather than crash
-                        logger.warning(
-                            "Groq cited out-of-range source %d (max %d); skipping point",
-                            point.source_number, len(context_chunks),
-                        )
-                        continue
-                    source_numbers.add(point.source_number)
-                    points.append({
+                source_numbers.update(point.source_number for point in parsed.legal_points)
+                if not source_numbers:
+                    return insufficient_evidence(language)
+                if any(number < 1 or number > visible_sources for number in source_numbers):
+                    raise ValueError("Citation refers to a passage outside the supplied context")
+
+                points = [
+                    {
                         "explanation": point.explanation,
                         "source_checksum": context_chunks[point.source_number - 1]["content_checksum"],
-                    })
+                    }
+                    for point in parsed.legal_points
+                ]
                 claimed_refs = [
                     {**chunk, "section_or_paragraph": chunk.get("section_number")}
                     for number, chunk in enumerate(context_chunks, start=1)
                     if number in source_numbers
                 ]
-                # If Groq produced a valid answer but cited no recognised sources,
-                # still return the answer — it may cite sources by number that were
-                # out-of-range (handled above) or omitted source numbers entirely.
-                # Only hard-fail when there are truly no legal_points at all.
-                if not claimed_refs and not parsed.legal_points:
-                    raise ValueError("Groq answer contained no legal points and no source citations")
-            except (ValueError, KeyError, IndexError, TypeError) as exc:
+            except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
                 logger.warning("Groq returned an invalid structured answer: %s", type(exc).__name__)
                 return self._structured_error("generation_error", GENERATION_ERROR_MESSAGE)
 
             return {
-                "answer": "\n\n".join([parsed.answer, *(p.explanation for p in parsed.legal_points)]),
+                "answer": parsed.answer,
                 "legal_points": points,
                 "documents_to_gather": parsed.documents_to_gather,
                 "facts_to_confirm": parsed.facts_to_confirm,

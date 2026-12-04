@@ -314,7 +314,7 @@ export default function FeedbackPage() {
           Transmit Verified Evaluation
         </Button>
         <p className="mt-3 text-center font-mono text-[10px] text-[#85725f]">
-          Evaluations are strictly moderated. NyayaSetu prohibits published claims concerning guaranteed outcomes under BCI Rule 36.
+          Evaluations are strictly moderated. NyaySetu prohibits published claims concerning guaranteed outcomes under BCI Rule 36.
         </p>
       </Card>
 

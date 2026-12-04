@@ -2,7 +2,7 @@
  * Dashboard-scoped design layer.
  *
  * The reference app (Legal-1) uses Inter + Plus Jakarta Sans and a neutral
- * surface scale. NyayaSetu keeps its warm-paper palette (defined in the root
+ * surface scale. NyaySetu keeps its warm-paper palette (defined in the root
  * globals.css @theme block). This file only restates the reference's
  * typography scale and motion, and aliases neutral utility classes to the
  * existing theme tokens so no component hard-codes a colour.

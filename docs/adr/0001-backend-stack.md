@@ -5,12 +5,12 @@
 
 - **Status:** Superseded
 - **Date:** 2026-11-17 (Superseded 2026-11-20)
-- **Deciders:** NyayaSetu engineering
+- **Deciders:** NyaySetu engineering
 - **Superseded By:** Python FastAPI Modular Monolith
 
 ## Context
 
-NyayaSetu needs an API for public content, legal intake, and newsletter
+NyaySetu needs an API for public content, legal intake, and newsletter
 subscriptions. The frontend is a Next.js 16 application with static data. The
 team is small, the immediate environment has no Docker or PostgreSQL, and the
 first goal is a working, well-typed backend that a new contributor can run in

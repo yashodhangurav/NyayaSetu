@@ -122,7 +122,7 @@ async def test_matching_hard_filter_verification_status(
     _, verified_adv = await create_advocate_profile(
         db_session,
         full_name="Adv. Verified Counsel",
-        email="verified@nyayasetu.in",
+        email="verified@nyaysetu.in",
         phone="+919810000001",
         bar_council_id="D/1001/2012",
         bar_council_name="Bar Council of Delhi",
@@ -140,7 +140,7 @@ async def test_matching_hard_filter_verification_status(
     await create_advocate_profile(
         db_session,
         full_name="Adv. Pending Counsel",
-        email="pending@nyayasetu.in",
+        email="pending@nyaysetu.in",
         phone="+919810000002",
         bar_council_id="D/1002/2012",
         bar_council_name="Bar Council of Delhi",
@@ -157,7 +157,7 @@ async def test_matching_hard_filter_verification_status(
     await create_advocate_profile(
         db_session,
         full_name="Adv. Under Review Counsel",
-        email="underreview@nyayasetu.in",
+        email="underreview@nyaysetu.in",
         phone="+919810000003",
         bar_council_id="D/1003/2012",
         bar_council_name="Bar Council of Delhi",
@@ -221,7 +221,7 @@ async def test_matching_hard_filter_practice_area(
     _, prop_adv = await create_advocate_profile(
         db_session,
         full_name="Adv. Property Expert",
-        email="property@nyayasetu.in",
+        email="property@nyaysetu.in",
         phone="+919810000004",
         bar_council_id="KAR/2001/2010",
         bar_council_name="Bar Council of Karnataka",
@@ -239,7 +239,7 @@ async def test_matching_hard_filter_practice_area(
     await create_advocate_profile(
         db_session,
         full_name="Adv. Corporate M&A Specialist",
-        email="corp@nyayasetu.in",
+        email="corp@nyaysetu.in",
         phone="+919810000005",
         bar_council_id="KAR/2002/2010",
         bar_council_name="Bar Council of Karnataka",
@@ -332,7 +332,7 @@ async def test_budget_filter_without_paid_placement_boost(
     adv_a_user, adv_a = await create_advocate_profile(
         db_session,
         full_name="Adv. Budget Counsel A",
-        email="budget.a@nyayasetu.in",
+        email="budget.a@nyaysetu.in",
         phone="+919810000010",
         bar_council_id="MAH/3001/2019",
         bar_council_name="Bar Council of Maharashtra & Goa",
@@ -353,7 +353,7 @@ async def test_budget_filter_without_paid_placement_boost(
     adv_b_user, adv_b = await create_advocate_profile(
         db_session,
         full_name="Adv. Senior Counsel B",
-        email="budget.b@nyayasetu.in",
+        email="budget.b@nyaysetu.in",
         phone="+919810000011",
         bar_council_id="MAH/3002/2006",
         bar_council_name="Bar Council of Maharashtra & Goa",
@@ -374,7 +374,7 @@ async def test_budget_filter_without_paid_placement_boost(
     await create_advocate_profile(
         db_session,
         full_name="Adv. Expensive Counsel C",
-        email="budget.c@nyayasetu.in",
+        email="budget.c@nyaysetu.in",
         phone="+919810000012",
         bar_council_id="MAH/3003/2000",
         bar_council_name="Bar Council of Maharashtra & Goa",
@@ -449,7 +449,7 @@ async def test_distance_calculation_and_proximity_filter(
     _, near_adv = await create_advocate_profile(
         db_session,
         full_name="Adv. Local Delhi Counsel",
-        email="near.delhi@nyayasetu.in",
+        email="near.delhi@nyaysetu.in",
         phone="+919810000021",
         bar_council_id="D/4001/2015",
         bar_council_name="Bar Council of Delhi",
@@ -468,7 +468,7 @@ async def test_distance_calculation_and_proximity_filter(
     await create_advocate_profile(
         db_session,
         full_name="Adv. Lucknow Counsel",
-        email="far.lucknow@nyayasetu.in",
+        email="far.lucknow@nyaysetu.in",
         phone="+919810000022",
         bar_council_id="UP/4002/2015",
         bar_council_name="Bar Council of Uttar Pradesh",
@@ -528,7 +528,7 @@ async def test_match_explanation_objective_and_factual(
     _, adv = await create_advocate_profile(
         db_session,
         full_name="Adv. Priya Narang",
-        email="p.narang@nyayasetu.in",
+        email="p.narang@nyaysetu.in",
         phone="+919810000031",
         bar_council_id="D/5001/2011",
         bar_council_name="Bar Council of Delhi",
@@ -638,7 +638,7 @@ async def test_consultation_request_workflow(
     adv_user, adv_profile = await create_advocate_profile(
         db_session,
         full_name="Adv. Meera Sanyal",
-        email="m.sanyal@nyayasetu.in",
+        email="m.sanyal@nyaysetu.in",
         phone="+919810000041",
         bar_council_id="D/6001/2013",
         bar_council_name="Bar Council of Delhi",
@@ -729,7 +729,7 @@ async def test_consultation_request_unverified_advocate_rejected(
     _, unverified_adv = await create_advocate_profile(
         db_session,
         full_name="Adv. Unverified Target",
-        email="unverified.target@nyayasetu.in",
+        email="unverified.target@nyaysetu.in",
         phone="+919810000051",
         bar_council_id="D/7001/2020",
         bar_council_name="Bar Council of Delhi",

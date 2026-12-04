@@ -317,7 +317,7 @@ async def test_multi_user_data_export_and_account_deletion_isolation(async_clien
         "DELETE",
         "/api/v1/users/me",
         headers=user_a["headers"],
-        json={"confirmation": "CONFIRM_DELETE_NYAYASETU_ACCOUNT"},
+        json={"confirmation": "CONFIRM_DELETE_NYAYSETU_ACCOUNT"},
     )
     assert del_res.status_code == 200
 

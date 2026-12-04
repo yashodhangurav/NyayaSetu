@@ -1,4 +1,4 @@
-"""Provider-independent document storage abstraction for NyayaSetu.
+"""Provider-independent document storage abstraction for NyaySetu.
 
 Supports:
 1. LocalStorageProvider: Offline, fast filesystem storage for development and automated pytest suites.

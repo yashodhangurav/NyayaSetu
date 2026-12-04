@@ -92,7 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setRole(mapped.role);
       setBackendOnline(true);
       if (typeof window !== "undefined") {
-        localStorage.setItem("nyayasetu_user", JSON.stringify(mapped));
+        localStorage.setItem("nyaysetu_user", JSON.stringify(mapped));
       }
     } catch {
       // Backend unavailable or token expired
@@ -104,7 +104,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void Promise.resolve().then(() => {
       try {
         const storedToken = getStoredToken();
-        const storedUser = localStorage.getItem("nyayasetu_user");
+        const storedUser = localStorage.getItem("nyaysetu_user");
         const parsedUser = storedUser ? (JSON.parse(storedUser) as User) : null;
 
         if (storedToken) {
@@ -118,8 +118,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           setRole(parsedUser.role ?? "citizen");
         }
 
-        setOnboarded(localStorage.getItem("nyayasetu_onboarded") === "true");
-        const storedLanguage = localStorage.getItem("nyayasetu_lang") as Language | null;
+        setOnboarded(localStorage.getItem("nyaysetu_onboarded") === "true");
+        const storedLanguage = localStorage.getItem("nyaysetu_lang") as Language | null;
         if (storedLanguage && ["en", "hi", "kn"].includes(storedLanguage)) {
           setLanguageState(storedLanguage);
         }
@@ -144,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setBackendOnline(true);
 
     try {
-      localStorage.setItem("nyayasetu_user", JSON.stringify(mapped));
+      localStorage.setItem("nyaysetu_user", JSON.stringify(mapped));
     } catch {}
 
     return true;
@@ -184,7 +184,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Try connecting to live backend with standard demo citizen credentials
     try {
       const res = await api.post<BackendTokenResponse>("/api/v1/auth/login", {
-        email: "citizen@nyayasetu.in",
+        email: "citizen@nyaysetu.in",
         password: "CitizenPassword2026",
       });
       setStoredTokens(res.access_token, res.refresh_token);
@@ -195,7 +195,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setToken(res.access_token);
       setBackendOnline(true);
       try {
-        localStorage.setItem("nyayasetu_user", JSON.stringify(mapped));
+        localStorage.setItem("nyaysetu_user", JSON.stringify(mapped));
       } catch {}
       return true;
     } catch {
@@ -214,7 +214,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStoredTokens(mockToken);
 
       try {
-        localStorage.setItem("nyayasetu_user", JSON.stringify(citizenUser));
+        localStorage.setItem("nyaysetu_user", JSON.stringify(citizenUser));
       } catch {}
 
       return true;
@@ -236,7 +236,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     // Try connecting to live backend with standard demo advocate credentials
     try {
       const res = await api.post<BackendTokenResponse>("/api/v1/auth/login", {
-        email: "advocate@nyayasetu.in",
+        email: "advocate@nyaysetu.in",
         password: "AdvocatePassword2026",
       });
       setStoredTokens(res.access_token, res.refresh_token);
@@ -248,8 +248,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setOnboarded(true);
       setBackendOnline(true);
       try {
-        localStorage.setItem("nyayasetu_user", JSON.stringify(mapped));
-        localStorage.setItem("nyayasetu_onboarded", "true");
+        localStorage.setItem("nyaysetu_user", JSON.stringify(mapped));
+        localStorage.setItem("nyaysetu_onboarded", "true");
       } catch {}
       return true;
     } catch {
@@ -259,7 +259,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         id: "adv_user_1",
         name: "Adv. Ananya Rao",
         phone: phone ? `+91 ${phone.replace(/\D/g, "").slice(-10)}` : "+91 98450 12345",
-        email: "advocate.ananya@nyayasetu.in",
+        email: "advocate.ananya@nyaysetu.in",
         language: "en",
         city: "Bengaluru",
         state: "Karnataka",
@@ -276,8 +276,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setStoredTokens(mockToken);
 
       try {
-        localStorage.setItem("nyayasetu_user", JSON.stringify(advocateUser));
-        localStorage.setItem("nyayasetu_onboarded", "true");
+        localStorage.setItem("nyaysetu_user", JSON.stringify(advocateUser));
+        localStorage.setItem("nyaysetu_onboarded", "true");
       } catch {}
 
       return true;
@@ -294,8 +294,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setOnboarded(true);
     setLanguageState(selectedLanguage);
     try {
-      localStorage.setItem("nyayasetu_onboarded", "true");
-      localStorage.setItem("nyayasetu_lang", selectedLanguage);
+      localStorage.setItem("nyaysetu_onboarded", "true");
+      localStorage.setItem("nyaysetu_lang", selectedLanguage);
     } catch {}
   };
 
@@ -304,14 +304,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const updated = { ...user, ...updates };
     setUser(updated);
     try {
-      localStorage.setItem("nyayasetu_user", JSON.stringify(updated));
+      localStorage.setItem("nyaysetu_user", JSON.stringify(updated));
     } catch {}
   };
 
   const setLanguage = (lang: Language) => {
     setLanguageState(lang);
     try {
-      localStorage.setItem("nyayasetu_lang", lang);
+      localStorage.setItem("nyaysetu_lang", lang);
     } catch {}
   };
 
@@ -324,7 +324,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setToken(null);
     clearStoredTokens();
     try {
-      localStorage.removeItem("nyayasetu_user");
+      localStorage.removeItem("nyaysetu_user");
     } catch {}
   };
 

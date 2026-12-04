@@ -1,5 +1,7 @@
 """Rate-limit, token-budget, and fallback-quality regression tests for LLM providers."""
 
+from json import dumps
+
 import pytest
 import httpx
 
@@ -7,6 +9,7 @@ from app.core.config import settings
 from app.modules.legal_assistant import llm_provider
 from app.modules.legal_assistant.llm_provider import (
     DeterministicGroundedLLMProvider,
+    GeminiLLMProvider,
     GroqLLMProvider,
 )
 from app.modules.legal_assistant.schemas import LegalAskResponse
@@ -319,6 +322,68 @@ def test_deterministic_fallback_is_clean_and_limited(monkeypatch):
     assert "Limited, non-AI-generated legal information" in result["answer"]
     assert "not a personalized legal conclusion" in result["answer"].lower()
     assert len(result["cited_references"]) == 1
+
+
+def test_recognised_topic_without_sources_abstains(monkeypatch):
+    provider = _configure_provider(monkeypatch)
+    result = provider.generate_legal_answer("What is the fine for driving without a helmet?", [])
+    assert result["generation_status"] == "insufficient_evidence"
+    assert result["sources_found"] is False
+    assert not result.get("cited_references")
+    assert "194D" not in result["answer"]
+    assert not result.get("next_steps") and not result.get("suggested_next_steps")
+
+
+@pytest.mark.parametrize(
+    ("source_numbers", "expected_status"),
+    [([2], "ok"), ([], "insufficient_evidence"), ([2, 3], "generation_error")],
+)
+def test_gemini_grounds_answer_in_selected_passage(monkeypatch, source_numbers, expected_status):
+    monkeypatch.setattr(settings, "GEMINI_API_KEY", "")
+    provider = GeminiLLMProvider()
+    monkeypatch.setattr(provider, "_client", object())
+    chunks = [
+        {"source_title": title, "section_number": "Section 12", "chunk_text": passage, "content_checksum": title}
+        for title, passage in (("Act A", "Notice must be written."), ("Act B", "Notice may be oral."))
+    ]
+    question = "What form of notice does Act B require?"
+    answer = "Act B permits oral notice."
+
+    def complete(prompt, system_instruction):
+        assert question in prompt and "Notice may be oral." in prompt
+        assert "[Source 1]: Act A" in prompt and "[Source 2]: Act B" in prompt
+        return dumps({
+            "answer": answer, "legal_topic": "Notice", "sources_found": True,
+            "cited_source_numbers": source_numbers,
+        })
+
+    monkeypatch.setattr(provider, "_call_llm_with_retry", complete)
+    result = provider.generate_legal_answer(question, chunks)
+    assert result["generation_status"] == expected_status
+    if expected_status == "ok":
+        assert result["answer"] == answer
+        assert [ref["content_checksum"] for ref in result["cited_references"]] == ["Act B"]
+    else:
+        assert result["answer"] != answer
+        assert not result.get("cited_references")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("provider_name", ["groq", "mock"])
+async def test_missing_live_provider_cannot_return_canned_legal_answer(async_client, monkeypatch, provider_name):
+    monkeypatch.setattr(settings, "AI_PROVIDER", provider_name)
+    monkeypatch.setattr(settings, "GROQ_API_KEY", "")
+    monkeypatch.setattr(llm_provider, "_llm_provider_instance", None)
+
+    response = await async_client.post(
+        "/api/v1/legal/ask", json={"query": "What does Section 138 say about cheque dishonour?"}
+    )
+    assert response.status_code == 200
+    data = response.json()
+    assert data["retrieved_chunks_count"] > 0
+    assert data["generation_status"] == "provider_unavailable"
+    assert data["generation_error"] and data["answer"] == data["generation_error"]
+    assert data["citations"] == [] and data["legal_points"] == []
 
 
 @pytest.mark.asyncio

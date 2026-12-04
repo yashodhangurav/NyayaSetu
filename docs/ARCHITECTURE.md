@@ -1,6 +1,6 @@
 # System architecture
 
-NyayaSetu runs a Next.js App Router client and one Python FastAPI service. Client-side requests use relative paths under `/api/v1`. The Next.js rewrite forwards them to the configured FastAPI origin. Domain state belongs to PostgreSQL. Private document bytes are stored separately from the public web assets.
+NyaySetu runs a Next.js App Router client and one Python FastAPI service. Client-side requests use relative paths under `/api/v1`. The Next.js rewrite forwards them to the configured FastAPI origin. Domain state belongs to PostgreSQL. Private document bytes are stored separately from the public web assets.
 
 | Boundary | Responsibility | Starting point |
 | --- | --- | --- |

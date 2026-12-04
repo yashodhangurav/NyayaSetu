@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NyayaSetu Document Storage Migration Utility: Local Vault -> Cloudflare R2.
+"""NyaySetu Document Storage Migration Utility: Local Vault -> Cloudflare R2.
 
 Migrates uploaded legal documents and evidence files stored on the local filesystem
 (backend/storage/vault/) to the configured private Cloudflare R2 bucket (S3-compatible).
@@ -191,7 +191,7 @@ def resolve_local_file(doc: Document, vault_dir: Path) -> Optional[Path]:
 
 
 def generate_migration_storage_key(doc: Document) -> str:
-    """Generate unpredictable S3 object key matching standard NyayaSetu vault hierarchy."""
+    """Generate unpredictable S3 object key matching standard NyaySetu vault hierarchy."""
     clean_name = Path(doc.file_name).name
     random_suffix = secrets.token_hex(16)
     case_part = f"cases/{doc.case_id}" if doc.case_id else "general"
@@ -545,7 +545,7 @@ def print_summary_table(report: MigrationReport) -> None:
     subline = "-" * term_width
 
     print("\n" + line)
-    print("                     NYAYASETU DOCUMENT VAULT MIGRATION REPORT")
+    print("                     NYAYSETU DOCUMENT VAULT MIGRATION REPORT")
     print(line)
     print(f" Execution Mode:              {report.mode}")
     print(f" Target Cloud Storage Bucket: {report.target_bucket} (Cloudflare R2)")
@@ -607,7 +607,7 @@ def print_summary_table(report: MigrationReport) -> None:
 def build_parser() -> argparse.ArgumentParser:
     """Construct CLI argument parser with comprehensive safety options."""
     parser = argparse.ArgumentParser(
-        description="Safely migrate NyayaSetu vault documents from local disk to Cloudflare R2.",
+        description="Safely migrate NyaySetu vault documents from local disk to Cloudflare R2.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:

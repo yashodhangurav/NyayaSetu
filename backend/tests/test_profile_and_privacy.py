@@ -363,7 +363,7 @@ async def test_account_deletion_with_legal_records_applies_statutory_retention_a
         "DELETE",
         "/api/v1/users/me",
         headers=citizen_auth_headers["headers"],
-        json={"confirmation": "CONFIRM_DELETE_NYAYASETU_ACCOUNT"},
+        json={"confirmation": "CONFIRM_DELETE_NYAYSETU_ACCOUNT"},
     )
     assert delete_res.status_code == 200
     resp_body = delete_res.json()
@@ -375,7 +375,7 @@ async def test_account_deletion_with_legal_records_applies_statutory_retention_a
         refreshed_user = await fresh_db.scalar(select(User).where(User.id == user_id))
         assert refreshed_user.is_active is False
         assert refreshed_user.full_name == "Anonymized Citizen [Account Purged]"
-        assert "@deleted.nyayasetu.local" in refreshed_user.email
+        assert "@deleted.nyaysetu.local" in refreshed_user.email
         assert refreshed_user.password_hash == "PURGED_ACCOUNT_PASSWORD_INACCESSIBLE"
 
         # Verify refresh tokens are wiped

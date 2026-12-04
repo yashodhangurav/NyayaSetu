@@ -22,7 +22,7 @@ class ChatMessage(BaseModel):
 
 
 class ChatCompletionRequest(BaseModel):
-    model: str = "nyayasetu-legal-assistant"
+    model: str = "nyaysetu-legal-assistant"
     messages: List[ChatMessage] = Field(default_factory=list)
     temperature: Optional[float] = 0.2
     max_tokens: Optional[int] = None
@@ -36,12 +36,12 @@ def _get_available_models() -> List[Dict[str, Any]]:
 
     return [
         {
-            "id": "nyayasetu-legal-assistant",
+            "id": "nyaysetu-legal-assistant",
             "object": "model",
             "created": now_ts,
-            "owned_by": "nyayasetu",
+            "owned_by": "nyaysetu",
             "permission": [],
-            "root": "nyayasetu-legal-assistant",
+            "root": "nyaysetu-legal-assistant",
             "parent": None,
         },
         {
@@ -85,7 +85,7 @@ async def get_model(model_id: str) -> Dict[str, Any]:
         "id": model_id,
         "object": "model",
         "created": int(time.time()),
-        "owned_by": "nyayasetu",
+        "owned_by": "nyaysetu",
         "permission": [],
         "root": model_id,
         "parent": None,
@@ -122,7 +122,7 @@ async def create_chat_completion(
         user_agent=user_agent,
     )
 
-    content = answer_res.answer
+    content = "\n\n".join([answer_res.answer, *(point.explanation for point in answer_res.legal_points)])
     prompt_tokens = len(user_query.split())
     completion_tokens = len(content.split())
 

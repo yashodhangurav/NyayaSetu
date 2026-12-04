@@ -63,7 +63,7 @@ async def create_user_with_role(
 
 async def create_admin_user(db_session: AsyncSession, async_client: AsyncClient) -> tuple[str, str]:
     """Helper to create an ADMIN user directly in DB and login."""
-    email = "admin.nyayasetu@gov.in"
+    email = "admin.nyaysetu@gov.in"
     phone = "+919999000001"
     password = "AdminSuperSecret2026"
 
@@ -92,7 +92,7 @@ async def test_advocate_registration_and_initial_pending_status(async_client: As
     """Verify advocate registers, profile has PENDING platform_verification_status, and can view own verification."""
     _, adv_token = await create_user_with_role(
         async_client,
-        email="adv.ananya@nyayasetu.in",
+        email="adv.ananya@nyaysetu.in",
         phone="+919876500001",
         role="ADVOCATE",
         full_name="Adv. Ananya Roy",
@@ -117,7 +117,7 @@ async def test_advocate_registration_and_initial_pending_status(async_client: As
         "aibe_status": "PASSED",
         "cop_status": "ACTIVE",
         "contact_phone": "+919876500001",
-        "contact_email": "adv.ananya@nyayasetu.in",
+        "contact_email": "adv.ananya@nyaysetu.in",
     }
     submit_res = await async_client.post(
         "/api/v1/advocates/me/verification",
@@ -143,7 +143,7 @@ async def test_duplicate_enrollment_number(async_client: AsyncClient):
     """Verify that submitting an enrollment number already registered raises 409 Conflict."""
     _, adv_token_1 = await create_user_with_role(
         async_client,
-        email="adv.first@nyayasetu.in",
+        email="adv.first@nyaysetu.in",
         phone="+919876500011",
         role="ADVOCATE",
         full_name="Adv. First Person",
@@ -153,7 +153,7 @@ async def test_duplicate_enrollment_number(async_client: AsyncClient):
 
     _, adv_token_2 = await create_user_with_role(
         async_client,
-        email="adv.second@nyayasetu.in",
+        email="adv.second@nyaysetu.in",
         phone="+919876500012",
         role="ADVOCATE",
         full_name="Adv. Second Person",
@@ -196,7 +196,7 @@ async def test_invalid_enrollment_format(async_client: AsyncClient):
     """Verify that enrollment number not matching council format returns 400 Bad Request."""
     _, adv_token = await create_user_with_role(
         async_client,
-        email="adv.invalid@nyayasetu.in",
+        email="adv.invalid@nyaysetu.in",
         phone="+919876500021",
         role="ADVOCATE",
         full_name="Adv. Format Test",
@@ -226,7 +226,7 @@ async def test_unauthorized_document_access(async_client: AsyncClient, db_sessio
     # 1. Advocate A uploads document
     _, adv_a_token = await create_user_with_role(
         async_client,
-        email="adv.doc.owner@nyayasetu.in",
+        email="adv.doc.owner@nyaysetu.in",
         phone="+919876500031",
         role="ADVOCATE",
         full_name="Adv. Document Owner",
@@ -275,7 +275,7 @@ async def test_unauthorized_document_access(async_client: AsyncClient, db_sessio
     # 5. Advocate B attempting download of Advocate A's document gets 403 Forbidden
     _, adv_b_token = await create_user_with_role(
         async_client,
-        email="adv.b.rival@nyayasetu.in",
+        email="adv.b.rival@nyaysetu.in",
         phone="+919876500033",
         role="ADVOCATE",
         full_name="Adv. Rival",
@@ -294,7 +294,7 @@ async def test_advocate_trying_to_approve_own_profile(async_client: AsyncClient,
     """Verify that an advocate cannot call admin decision endpoint, and an admin with a profile cannot self-approve."""
     _, adv_token = await create_user_with_role(
         async_client,
-        email="adv.selfapprove@nyayasetu.in",
+        email="adv.selfapprove@nyaysetu.in",
         phone="+919876500041",
         role="ADVOCATE",
         full_name="Adv. Self Approver",
@@ -353,7 +353,7 @@ async def test_admin_approval(async_client: AsyncClient, db_session: AsyncSessio
     # 1. Register advocate & submit verification
     _, adv_token = await create_user_with_role(
         async_client,
-        email="adv.legitimate@nyayasetu.in",
+        email="adv.legitimate@nyaysetu.in",
         phone="+919876500061",
         role="ADVOCATE",
         full_name="Adv. Legitimate Counsel",
@@ -432,7 +432,7 @@ async def test_admin_rejection(async_client: AsyncClient, db_session: AsyncSessi
     """Verify admin rejection updates status to REJECTED with mandatory decision reason."""
     _, adv_token = await create_user_with_role(
         async_client,
-        email="adv.fraudulent@nyayasetu.in",
+        email="adv.fraudulent@nyaysetu.in",
         phone="+919876500071",
         role="ADVOCATE",
         full_name="Adv. Fraudulent Claims",
@@ -473,7 +473,7 @@ async def test_missing_aibe_cop_and_request_info_flow(async_client: AsyncClient,
     """Verify admin can request additional info (e.g. COP certificate) and transition status to NEEDS_MORE_INFORMATION."""
     _, adv_token = await create_user_with_role(
         async_client,
-        email="adv.needsinfo@nyayasetu.in",
+        email="adv.needsinfo@nyaysetu.in",
         phone="+919876500081",
         role="ADVOCATE",
         full_name="Adv. Needs Info",

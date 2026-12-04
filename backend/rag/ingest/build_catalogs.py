@@ -1,4 +1,4 @@
-"""Generates Legal Scenario Catalog and Judicial Precedent Catalog for NyayaSetu.
+"""Generates Legal Scenario Catalog and Judicial Precedent Catalog for NyaySetu.
 Outputs:
 - backend/rag/data/scenario_catalog.json & docs/LEGAL_SCENARIO_CATALOG.md
 - backend/rag/data/precedents_catalog.json & docs/JUDICIAL_PRECEDENT_CATALOG.md
@@ -309,7 +309,7 @@ def export_catalogs():
     # 2. Precedents Markdown
     prec_md_path = os.path.join(docs_dir, "JUDICIAL_PRECEDENT_CATALOG.md")
     with open(prec_md_path, "w", encoding="utf-8") as f:
-        f.write("# NyayaSetu — Judicial Precedent Catalog (14-Point Schema)\n\n")
+        f.write("# NyaySetu — Judicial Precedent Catalog (14-Point Schema)\n\n")
         f.write("**Specification Reference:** Section 20 (Landmark Indian Precedents)\n")
         f.write(f"**Total Verified Precedents:** {len(PRECEDENTS)}\n\n")
         f.write("---\n\n")
@@ -336,7 +336,7 @@ def export_catalogs():
     # 4. Scenarios Markdown
     scen_md_path = os.path.join(docs_dir, "LEGAL_SCENARIO_CATALOG.md")
     with open(scen_md_path, "w", encoding="utf-8") as f:
-        f.write("# NyayaSetu — Legal Scenario Catalog (Multi-Domain Citizen Problems)\n\n")
+        f.write("# NyaySetu — Legal Scenario Catalog (Multi-Domain Citizen Problems)\n\n")
         f.write("**Specification Reference:** Section 28 (Scenario-Oriented Legal Guidance)\n")
         f.write(f"**Total Documented Scenarios:** {len(SCENARIOS)}\n\n")
         f.write("---\n\n")

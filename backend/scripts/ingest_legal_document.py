@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CLI Operational Tool for Legal Document Ingestion in NyayaSetu.
+"""CLI Operational Tool for Legal Document Ingestion in NyaySetu.
 
 Allows DevOps and Legal Engineers to ingest verified Indian Bare Acts,
 run seed corpus initialization, and batch process legal documents into PostgreSQL/pgvector.
@@ -118,7 +118,7 @@ async def handle_ingest_file(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="NyayaSetu Legal Document Ingestion CLI")
+    parser = argparse.ArgumentParser(description="NyaySetu Legal Document Ingestion CLI")
     parser.add_argument("--seed", action="store_true", help="Seed curated 20-statute baseline legal corpus")
     parser.add_argument("--reembed", action="store_true", help="Re-embed all chunks with active provider")
     parser.add_argument("--file", type=str, help="Path to legal document file (PDF, HTML, TXT, JSON)")

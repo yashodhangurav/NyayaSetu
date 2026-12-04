@@ -718,7 +718,7 @@ class DocumentService:
             citations=verified_citations,
             sources_found=sources_found,
             disclaimer=raw_explanation.get("disclaimer", (
-                "NyayaSetu provides an AI-assisted preliminary legal assessment and document explanation. "
+                "NyaySetu provides an AI-assisted preliminary legal assessment and document explanation. "
                 "It is not a law firm and does not provide legal advice. "
                 "Submitting a document does not create an advocate-client relationship."
             )),

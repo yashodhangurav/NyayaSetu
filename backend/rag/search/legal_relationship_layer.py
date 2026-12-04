@@ -1,4 +1,4 @@
-"""Legal Relationship Knowledge Layer for NyayaSetu RAG.
+"""Legal Relationship Knowledge Layer for NyaySetu RAG.
 
 Provides deterministic statutory, procedural, and judicial cross-referencing:
 - Acts to sections and rules

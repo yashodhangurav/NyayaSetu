@@ -1,3 +1,3 @@
-"""NyayaSetu Backend Application Package."""
+"""NyaySetu Backend Application Package."""
 
 __version__ = "0.1.0"

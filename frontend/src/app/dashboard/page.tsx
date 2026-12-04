@@ -10,7 +10,6 @@ import {
   FileText,
   FolderLock,
   MessagesSquare,
-  Mic,
   ScanLine,
   Scale,
   Sparkles,
@@ -31,15 +30,15 @@ import { Button, SkeletonCard } from "@/components/dashboard/ui";
 const QUICK_ACTIONS: Array<{
   to: string;
   label: string;
-  desc: string;
+  sub: string;
   icon: LucideIcon;
 }> = [
-  { to: "/chat", label: "AI Legal Assistant", desc: "Structured problem breakdown", icon: Sparkles },
-  { to: "/scan", label: "Scan Document", desc: "Notice & order extraction", icon: ScanLine },
-  { to: "/advocates", label: "Find an Advocate", desc: "Roll-verified practitioners", icon: Scale },
-  { to: "/self-help", label: "Self-Help Guides", desc: "Statutory steps & checklists", icon: FileText },
-  { to: "/deadlines", label: "Court Deadlines", desc: "Limitation & filing tracker", icon: CalendarClock },
-  { to: "/cases", label: "Matter Ledger", desc: "Active case proceedings", icon: FolderLock },
+  { to: "/chat", label: "Legal Assistant", sub: "Statutes & rulings", icon: Sparkles },
+  { to: "/scan", label: "Scan Document", sub: "Notices & deeds", icon: ScanLine },
+  { to: "/advocates", label: "Find Counsel", sub: "Verified Bar roll", icon: Scale },
+  { to: "/self-help", label: "Legal Guides", sub: "Step-by-step help", icon: FileText },
+  { to: "/deadlines", label: "Deadlines", sub: "Filing dates", icon: CalendarClock },
+  { to: "/cases", label: "My Cases", sub: "Matter ledger", icon: FolderLock },
 ];
 
 export default function HomePage() {
@@ -51,7 +50,6 @@ export default function HomePage() {
     month: "long",
     year: "numeric",
   });
-  const lastReviewed = formatDate(today);
   const { user } = useAuth();
   const [summary, setSummary] = React.useState<DashboardSummary | null>(null);
   const [loading, setLoading] = React.useState(true);
@@ -97,13 +95,13 @@ export default function HomePage() {
           : `${nextDeadlineDays} Day${nextDeadlineDays === 1 ? "" : "s"}`;
 
   return (
-    <div className="space-y-7 animate-fade">
-      {/* Editorial Greeting Header */}
+    <div className="space-y-6 animate-fade">
+      {/* Minimal Editorial Greeting Header */}
       <div className="pb-5 border-b border-[#e2d5c1] flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p
             suppressHydrationWarning
-            className="mb-1.5 flex items-center gap-1.5 text-xs font-sans uppercase tracking-[0.14em] font-medium text-[#85725f]"
+            className="mb-1.5 flex items-center gap-1.5 text-[11px] font-sans uppercase tracking-[0.16em] font-medium text-[#85725f]"
           >
             <Sun className="size-3.5 text-[#9a6a35]" aria-hidden="true" />
             <span suppressHydrationWarning>{todayLabel}</span>
@@ -111,39 +109,33 @@ export default function HomePage() {
           <h1 className="font-serif text-[32px] sm:text-[38px] font-normal tracking-[-0.035em] text-[#2a1c12] leading-tight">
             Namaste, {user?.name?.split(" ")[0] ?? "Rahul"}
           </h1>
-          <p className="mt-1 text-xs sm:text-[14px] text-[#5b4a3b] leading-relaxed">
-            Case assessment, limitation schedules, and verified advocate matching across Indian jurisdictions.
+          <p className="mt-1 text-sm text-[#5b4a3b]">
+            Ask a legal question, track deadlines, or connect with verified advocates.
           </p>
         </div>
-        <Link
-          href={dh("/deadlines")}
-          className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-[#e2d5c1] bg-[#fff8e7] px-3 text-[11px] font-sans uppercase tracking-[0.1em] font-semibold text-[#b54708] transition hover:border-[#cfbe9e]"
-        >
-          <span className="size-1.5 rounded-full bg-[#b54708]" aria-hidden="true" />
-          {loading
-            ? "Reviewing calendar…"
-            : summary && summary.deadlines.length > 0
-              ? `${summary.deadlines.filter((d) => !d.confirmed).length} dates require confirmation`
-              : "Limitation schedules verified"}
-        </Link>
+        <Button size="sm" variant="secondary" onClick={() => router.push(dh("/intake"))}>
+          New Case Intake <ArrowRight className="size-3.5 ml-1" />
+        </Button>
       </div>
 
       {error && <ServiceError message={error} onRetry={load} className="mb-4" />}
 
-      {/* Describe your problem - Architectural Editorial Deed Panel */}
-      <section className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-6 sm:p-8 shadow-[0_4px_24px_rgba(42,28,18,0.04)]">
+      {/* Hero Ask Card */}
+      <section className="rounded-[2px] border border-[#e2d5c1] border-t-[3px] border-t-[#9a6a35] bg-[#fffaf2] p-6 sm:p-7 shadow-[0_4px_24px_rgba(42,28,18,0.04)]">
         <div className="max-w-3xl space-y-4">
-          <div className="flex items-center gap-2.5">
-            <span className="grid size-8 place-items-center rounded-[2px] border border-[#e2d5c1] bg-[#ebe1d1]/50 text-[#9a6a35]">
-              <Sparkles className="size-4" aria-hidden="true" />
-            </span>
-            <div>
-              <h2 className="font-serif text-[21px] sm:text-[23px] font-normal tracking-tight text-[#2a1c12]">
-                Describe Your Legal Situation
-              </h2>
-              <p className="text-xs text-[#85725f]">
-                Input facts in plain language · English, हिन्दी, or ಕನ್ನಡ.
-              </p>
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="grid size-8 place-items-center rounded-[2px] border border-[#e2d5c1] bg-[#ebe1d1]/50 text-[#9a6a35]">
+                <Sparkles className="size-4" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 className="font-serif text-[22px] font-normal tracking-tight text-[#2a1c12]">
+                  Ask NyaySetu
+                </h2>
+                <p className="text-xs text-[#85725f]">
+                  Grounded in Indian Bare Acts & Supreme Court rulings · English, हिन्दी, ಕನ್ನಡ
+                </p>
+              </div>
             </div>
           </div>
 
@@ -157,39 +149,28 @@ export default function HomePage() {
                   start();
                 }
               }}
-              rows={3}
-              placeholder="State the facts of your matter. For example: Landlord withheld ₹1.5 lakh deposit after premises vacated; statutory notice served under state tenancy rules…"
-              className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-relaxed text-[#2a1c12] placeholder:text-[#85725f]/60 focus:outline-none"
+              rows={2}
+              placeholder="Describe your legal question (e.g., landlord withheld deposit, cheque bounced, land mutation)…"
+              className="w-full resize-none bg-transparent px-3 py-2 text-sm leading-relaxed text-[#2a1c12] placeholder:text-[#85725f]/65 focus:outline-none"
               aria-label="Describe your problem"
             />
-            <div className="flex items-center justify-between gap-2 px-1 pt-1.5 border-t border-[#e2d5c1]/60">
-              <button
-                type="button"
-                aria-label="Voice input"
-                title="Voice input"
-                className="inline-flex h-8 items-center gap-1.5 rounded-[2px] px-2.5 text-xs text-[#85725f] hover:text-[#2a1c12] hover:bg-[#ebe1d1]/40 transition"
-              >
-                <Mic className="size-3.5" aria-hidden="true" /> Audio
-                <span className="rounded-[1px] border border-[#e2d5c1] px-1 py-0.2 text-[9px] font-mono text-[#85725f]">SOON</span>
-              </button>
-              <Button size="sm" variant="compound" onClick={start}>
-                Evaluate Situation
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between px-2 pt-2 border-t border-[#e2d5c1]/60">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {["Security deposit refund", "Cheque bounce notice", "Land mutation / Khata", "RERA builder delay"].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={() => setProblem(s)}
+                    className="cursor-pointer rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] px-2.5 py-1 text-[11px] font-medium text-[#5b4a3b] transition hover:border-[#9a6a35] hover:text-[#2a1c12]"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+              <Button size="sm" variant="compound" onClick={start} className="shrink-0">
+                Ask Assistant
               </Button>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-1.5 pt-1 text-xs text-[#5b4a3b]">
-            <span className="text-[11px] font-sans uppercase tracking-[0.1em] text-[#85725f] mr-1">Precedents:</span>
-            {["Security deposit withheld by lessor", "Negotiable Instruments Sec 138 notice", "Delayed builder possession refund"].map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => setProblem(s)}
-                className="cursor-pointer rounded-[2px] border border-[#e2d5c1] bg-[#ebe1d1]/30 px-2.5 py-1 text-[11px] font-medium text-[#5b4a3b] transition hover:border-[#9a6a35] hover:text-[#2a1c12]"
-              >
-                {s}
-              </button>
-            ))}
           </div>
         </div>
       </section>
@@ -208,28 +189,27 @@ export default function HomePage() {
               icon={FolderLock}
               label="Active Matters"
               value={summary.activeCases}
-              hint={summary.activeCases > 0 ? `${summary.activeCases} matters in court docket` : "No active court proceedings"}
+              hint={summary.activeCases > 0 ? `${summary.activeCases} active` : undefined}
               onClick={() => router.push(dh("/cases"))}
             />
             <StatCard
               icon={CalendarClock}
-              label="Next Limitation Date"
+              label="Next Deadline"
               value={nextDeadlineLabel}
-              hint={nextDeadline?.title ?? "No immediate statutory bar"}
+              hint={nextDeadline?.title}
               onClick={() => router.push(dh("/deadlines"))}
             />
             <StatCard
               icon={MessagesSquare}
-              label="Advocate Messages"
+              label="Messages"
               value={summary.unreadMessages}
-              hint={summary.unreadMessages > 0 ? `${summary.unreadMessages} counsel dispatches` : "All dispatches reviewed"}
+              hint={summary.unreadMessages > 0 ? `${summary.unreadMessages} unread` : undefined}
               onClick={() => router.push(dh("/messages"))}
             />
             <StatCard
               icon={Stethoscope}
               label="Pending Actions"
               value={summary.pendingActions}
-              hint={summary.pendingActions > 0 ? "Statutory timeline review required" : "All procedural steps up to date"}
               onClick={() => router.push(dh("/deadlines"))}
             />
           </div>
@@ -310,18 +290,13 @@ export default function HomePage() {
               <span className="grid size-10 place-items-center rounded-[2px] border border-[#e2d5c1] bg-[#ebe1d1]/40 text-[#9a6a35] mx-auto">
                 <FolderLock className="size-5" />
               </span>
-              <div className="space-y-1">
-                <h3 className="font-serif text-[18px] text-[#2a1c12]">No Active Matters Enrolled</h3>
-                <p className="text-xs text-[#5b4a3b] max-w-md mx-auto">
-                  You have not filed any legal matters yet. Input your situation above or begin a structured intake assessment to open your first matter docket.
-                </p>
-              </div>
-              <div className="pt-2 flex justify-center gap-2">
+              <h3 className="font-serif text-[18px] text-[#2a1c12]">No Active Matters</h3>
+              <div className="pt-1 flex justify-center gap-2">
                 <Button size="sm" variant="primary" onClick={() => router.push(dh("/intake"))}>
                   Start Case Intake <ArrowRight className="size-3.5 ml-1" />
                 </Button>
                 <Button size="sm" variant="secondary" onClick={() => router.push(dh("/chat"))}>
-                  Consult AI Assistant
+                  Ask Assistant
                 </Button>
               </div>
             </div>
@@ -336,7 +311,7 @@ export default function HomePage() {
                 Court Deadlines
               </h2>
               <Link href={dh("/deadlines")} className="text-xs uppercase tracking-[0.08em] font-semibold text-[#9a6a35] hover:underline">
-                Full Calendar
+                View All
               </Link>
             </div>
 
@@ -346,10 +321,9 @@ export default function HomePage() {
                 <div className="h-10 bg-[#ebe1d1]/30 rounded animate-pulse" />
               </div>
             ) : (summary?.deadlines ?? []).length === 0 ? (
-              <div className="py-8 text-center text-xs text-[#85725f] space-y-1">
+              <div className="py-8 text-center text-xs text-[#85725f]">
                 <CalendarClock className="size-6 text-[#9a6a35]/60 mx-auto mb-2" />
-                <p className="font-semibold text-[#2a1c12]">No Pending Limitation Dates</p>
-                <p className="text-[11px] text-[#5b4a3b]">No statutory limitation bars or court hearing windows recorded.</p>
+                <p className="font-medium text-[#5b4a3b]">No upcoming deadlines</p>
               </div>
             ) : (
               <ul className="mt-4 divide-y divide-[#e2d5c1]/60">
@@ -378,7 +352,7 @@ export default function HomePage() {
                         </p>
                       </div>
                       {!d.confirmed && (
-                        <span className="mt-1 size-1.5 shrink-0 rounded-full bg-[#b54708]" title="Statutory confirmation pending" />
+                        <span className="mt-1 size-1.5 shrink-0 rounded-full bg-[#b54708]" title="Confirmation pending" />
                       )}
                     </li>
                   );
@@ -386,24 +360,15 @@ export default function HomePage() {
               </ul>
             )}
           </div>
-
-          <Link
-            href={dh("/deadlines")}
-            className="mt-5 flex items-center justify-between rounded-[2px] border border-[#e2d5c1] bg-[#ebe1d1]/30 px-3.5 py-2.5 text-xs font-semibold text-[#2a1c12] transition hover:bg-[#ebe1d1]/60"
-          >
-            <span>Verify Dates with Advocate</span>
-            <ArrowRight className="size-3.5" aria-hidden="true" />
-          </Link>
         </section>
       </div>
 
       {/* Quick Actions Grid */}
       <section>
-        <div className="mb-3.5 flex items-baseline justify-between">
+        <div className="mb-3.5">
           <h2 className="font-serif text-[20px] sm:text-[22px] font-normal text-[#2a1c12]">
-            Core Legal Services
+            Quick Access
           </h2>
-          <span className="text-xs text-[#85725f]">Select a module to continue</span>
         </div>
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           {QUICK_ACTIONS.map((a) => (
@@ -418,16 +383,13 @@ export default function HomePage() {
               <span className="text-xs font-sans uppercase tracking-[0.06em] font-semibold text-[#2a1c12] leading-snug">
                 {a.label}
               </span>
-              <span className="mt-1 text-[11px] leading-4 text-[#85725f]">{a.desc}</span>
+              <span className="mt-1 text-[11px] text-[#85725f]">{a.sub}</span>
             </Link>
           ))}
         </div>
       </section>
 
-      <Disclaimer
-        suppressHydrationWarning
-        text={`Advocate roll entries and statutory limitation summaries verified as of ${lastReviewed}. Preliminary assessments do not replace advocate consultation.`}
-      />
+      <Disclaimer text="NyaySetu provides preliminary legal information and advocate discovery, not formal legal advice." />
     </div>
   );
 }

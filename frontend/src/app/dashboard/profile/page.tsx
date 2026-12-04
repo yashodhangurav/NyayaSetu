@@ -138,7 +138,7 @@ export default function ProfilePage() {
     setDeleting(true);
     setError(null);
     try {
-      await deleteAccount("CONFIRM_DELETE_NYAYASETU_ACCOUNT");
+      await deleteAccount("CONFIRM_DELETE_NYAYSETU_ACCOUNT");
       logout();
       router.push("/login");
     } catch (err: unknown) {
@@ -353,13 +353,13 @@ export default function ProfilePage() {
             </p>
             <div className="mt-3 space-y-1.5 text-[12px] rounded-[2px] border border-[#e2d5c1] bg-[#f4efe6] p-3.5">
               <p className="font-serif text-[14px] font-normal text-[#2a1c12]">Ms. Nandini Rao</p>
-              <p className="text-[#5b4a3b]">Grievance Officer, NyayaSetu</p>
-              <a href="mailto:grievance@nyayasetu.in" className="block font-mono text-[11px] text-[#9a6a35] underline hover:text-[#2a1c12]">grievance@nyayasetu.in</a>
+              <p className="text-[#5b4a3b]">Grievance Officer, NyaySetu</p>
+              <a href="mailto:grievance@nyaysetu.in" className="block font-mono text-[11px] text-[#9a6a35] underline hover:text-[#2a1c12]">grievance@nyaysetu.in</a>
               <p className="font-mono text-[10px] text-[#85725f]">Statutory resolution within 15 days.</p>
             </div>
           </Card>
 
-          <Disclaimer variant="banner" text="NyayaSetu operates under Section 5 & 6 of the Digital Personal Data Protection Act, 2023. Notice and consent logs are maintained in an immutable backend ledger." />
+          <Disclaimer variant="banner" text="NyaySetu operates under Section 5 & 6 of the Digital Personal Data Protection Act, 2023. Notice and consent logs are maintained in an immutable backend ledger." />
         </aside>
       </div>
 

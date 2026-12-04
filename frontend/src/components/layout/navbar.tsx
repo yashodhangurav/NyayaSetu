@@ -67,7 +67,7 @@ export function Navbar() {
             {/* Typography */}
             <div className="flex items-baseline space-x-1.5">
               <span className="font-serif text-[21px] tracking-tight text-[#2a1c12] font-normal">
-                NyayaSetu
+                NyaySetu
               </span>
               <span className="text-[10px] uppercase tracking-[0.2em] font-sans text-[#85725f] font-semibold">
                 BHARAT

@@ -21,5 +21,5 @@ foreach ($candidate in $venvCandidates) {
     }
 }
 
-Write-Host "Starting NyayaSetu FastAPI Server on http://localhost:8000 ..."
+Write-Host "Starting NyaySetu FastAPI Server on http://localhost:8000 ..."
 python run.py

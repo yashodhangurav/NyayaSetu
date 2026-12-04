@@ -1,4 +1,4 @@
-# NyayaSetu — Source Registry Metadata Audit Report
+# NyaySetu — Source Registry Metadata Audit Report
 
 > **Correction (2026-11-25):** This document records a **declarative metadata audit**, not runtime source verification. No live HTTP fetch, robots.txt check, document download, or content-authenticity check was executed for any row. The 161 registry entries are **candidates**, not verified legal sources. Runtime verification is performed only by `backend/app/modules/legal_knowledge/fetcher.py` and `sync_service.py`, and any fetched version starts in `PENDING_REVIEW`.
 
@@ -59,7 +59,7 @@ Current runtime verification status: **1 source fetch-verified** (`SRC_PROC_KAVE
 * **Resolution:** Marked as `PARTIALLY_COMMENCED`. Section 1 commenced for the purpose of framing rules; establishment of the Data Protection Board of India and substantive compliance obligations remain subject to phased statutory notification.
 
 ### 2.7 Internal Repository References
-* **Finding:** `SRC_REV_MAPPING_001` and `SRC_REV_GLOSSARY_001` pointed to non-existent external links `https://nyayasetu.in/internal/...`.
+* **Finding:** `SRC_REV_MAPPING_001` and `SRC_REV_GLOSSARY_001` pointed to non-existent external links `https://nyaysetu.in/internal/...`.
 * **Resolution:** Re-anchored to internal repository sources:
   * Concordance table: `file://backend/rag/ingest/concordance_table.py`
   * Trilingual glossary: `file://docs/MULTILINGUAL_GLOSSARY.json`.

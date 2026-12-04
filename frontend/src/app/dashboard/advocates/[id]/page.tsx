@@ -94,7 +94,7 @@ export default function AdvocateProfilePage() {
                   <Badge tone="mint"><BadgeCheck className="size-3" /> BCI Verified</Badge>
                 </div>
                 <p className="mt-1 text-[13px] text-[#5b4a3b]">
-                  {adv.experienceYears} years of practice · {adv.casesHandled} matters handled on NyayaSetu
+                  {adv.experienceYears} years of practice · {adv.casesHandled} matters handled on NyaySetu
                 </p>
                 <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-[12px] text-[#5b4a3b]">
                   <span className="inline-flex items-center gap-1.5"><MapPin className="size-3.5 text-[#9a6a35]" aria-hidden /> {adv.city} · {adv.distanceKm} km</span>

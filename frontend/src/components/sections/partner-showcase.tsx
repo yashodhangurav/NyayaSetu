@@ -125,7 +125,7 @@ export function PartnerShowcase() {
           </div>
 
           <p className="text-[15px] sm:text-[16px] text-[#5b4a3b] leading-[1.6] max-w-sm">
-            Every legal professional on NyayaSetu is verified with their State Bar Council. You connect directly with qualified counsel based on jurisdiction, language, and subject expertise.
+            Every legal professional on NyaySetu is verified with their State Bar Council. You connect directly with qualified counsel based on jurisdiction, language, and subject expertise.
           </p>
         </div>
 

@@ -13,7 +13,7 @@ from app.modules.users.models import User
 
 async def create_admin(db_session: AsyncSession, async_client: AsyncClient) -> tuple[str, str]:
     """Helper to create an ADMIN user in database and return (user_id, access_token)."""
-    email = "superadmin@nyayasetu.gov.in"
+    email = "superadmin@nyaysetu.gov.in"
     password = "AdminSecurePassword2026"
     admin = User(
         full_name="Platform Chief Verifier",
@@ -44,7 +44,7 @@ async def test_advocate_apply_and_initial_pending_status(async_client: AsyncClie
     """Verify advocate applies with complete information and initially receives PENDING status."""
     payload = {
         "full_name": "Adv. Vikram Malhotra",
-        "email": "v.malhotra@nyayasetu.in",
+        "email": "v.malhotra@nyaysetu.in",
         "phone": "+919810123456",
         "password": "SecurePassword2026",
         "bar_council_id": "D/1089/2014",
@@ -66,7 +66,7 @@ async def test_advocate_apply_and_initial_pending_status(async_client: AsyncClie
     data = res.json()
 
     assert data["full_name"] == "Adv. Vikram Malhotra"
-    assert data["email"] == "v.malhotra@nyayasetu.in"
+    assert data["email"] == "v.malhotra@nyaysetu.in"
     assert data["bar_council_id"] == "D/1089/2014"
     assert data["district"] == "Central Delhi"
     assert data["years_of_experience"] == 12
@@ -89,7 +89,7 @@ async def test_upload_documents_and_get_advocate_me(async_client: AsyncClient):
     # 1. Apply
     apply_payload = {
         "full_name": "Adv. Meera Nair",
-        "email": "m.nair@nyayasetu.in",
+        "email": "m.nair@nyaysetu.in",
         "phone": "+919810234567",
         "password": "PasswordMeera2026",
         "bar_council_id": "D/2099/2016",
@@ -106,7 +106,7 @@ async def test_upload_documents_and_get_advocate_me(async_client: AsyncClient):
     # 2. Login
     login_res = await async_client.post(
         "/api/v1/auth/login",
-        json={"email": "m.nair@nyayasetu.in", "password": "PasswordMeera2026"},
+        json={"email": "m.nair@nyaysetu.in", "password": "PasswordMeera2026"},
     )
     assert login_res.status_code == 200
     adv_token = login_res.json()["access_token"]
@@ -156,7 +156,7 @@ async def test_admin_view_pending_advocates(async_client: AsyncClient, db_sessio
         "/api/v1/advocates/apply",
         json={
             "full_name": "Adv. Suresh Patel",
-            "email": "s.patel@nyayasetu.in",
+            "email": "s.patel@nyaysetu.in",
             "phone": "+919810345678",
             "password": "PasswordSuresh1",
             "bar_council_id": "GUJ/3001/2015",
@@ -181,7 +181,7 @@ async def test_admin_view_pending_advocates(async_client: AsyncClient, db_sessio
     pending_data = pending_res.json()
     assert pending_data["total"] >= 1
     items = pending_data["items"]
-    patel_item = next((i for i in items if i["email"] == "s.patel@nyayasetu.in"), None)
+    patel_item = next((i for i in items if i["email"] == "s.patel@nyaysetu.in"), None)
     assert patel_item is not None
     assert patel_item["bar_council_id"] == "GUJ/3001/2015"
     assert patel_item["platform_verification_status"] == "PENDING"
@@ -198,7 +198,7 @@ async def test_admin_get_advocate_by_id(async_client: AsyncClient, db_session: A
         "/api/v1/advocates/apply",
         json={
             "full_name": "Adv. Kavita Deshmukh",
-            "email": "k.deshmukh@nyayasetu.in",
+            "email": "k.deshmukh@nyaysetu.in",
             "phone": "+919810456789",
             "password": "PasswordKavita1",
             "bar_council_id": "MAH/4001/2013",
@@ -239,7 +239,7 @@ async def test_admin_verification_workflow_under_review_and_verified(
         "/api/v1/advocates/apply",
         json={
             "full_name": "Adv. Arjun Kapoor",
-            "email": "a.kapoor@nyayasetu.in",
+            "email": "a.kapoor@nyaysetu.in",
             "phone": "+919810567890",
             "password": "PasswordArjun1",
             "bar_council_id": "D/5001/2010",
@@ -312,7 +312,7 @@ async def test_admin_reject_advocate(async_client: AsyncClient, db_session: Asyn
         "/api/v1/advocates/apply",
         json={
             "full_name": "Adv. Disqualified Counsel",
-            "email": "disqualified@nyayasetu.in",
+            "email": "disqualified@nyaysetu.in",
             "phone": "+919810678901",
             "password": "PasswordDisq1",
             "bar_council_id": "D/6001/2020",
@@ -395,7 +395,7 @@ async def test_duplicate_bar_council_id_and_email_prevention(async_client: Async
     """Verify that applying with an already registered Bar Council enrollment or email raises 409 Conflict."""
     payload1 = {
         "full_name": "Adv. Original Counsel",
-        "email": "original@nyayasetu.in",
+        "email": "original@nyaysetu.in",
         "phone": "+919810890123",
         "password": "PasswordOrig1",
         "bar_council_id": "D/8888/2015",
@@ -411,7 +411,7 @@ async def test_duplicate_bar_council_id_and_email_prevention(async_client: Async
     # Attempt with same bar_council_id but different email & phone -> 409 Conflict
     payload_dup_bar = {
         **payload1,
-        "email": "impostor@nyayasetu.in",
+        "email": "impostor@nyaysetu.in",
         "phone": "+919810890124",
         "full_name": "Adv. Impostor",
     }
@@ -444,7 +444,7 @@ async def test_admin_cannot_approve_own_advocate_profile(
     # Admin applies as advocate using their existing token
     apply_payload = {
         "full_name": "Admin Dual Identity",
-        "email": "superadmin@nyayasetu.gov.in",
+        "email": "superadmin@nyaysetu.gov.in",
         "phone": "+919999111222",
         "bar_council_id": "D/7777/2012",
         "bar_council_name": "Bar Council of Delhi",
@@ -484,7 +484,7 @@ async def test_audit_log_created_for_verification_decisions(
         "/api/v1/advocates/apply",
         json={
             "full_name": "Adv. Audit Logged",
-            "email": "audit.logged@nyayasetu.in",
+            "email": "audit.logged@nyaysetu.in",
             "phone": "+919810999888",
             "password": "PasswordAudit1",
             "bar_council_id": "D/9999/2018",

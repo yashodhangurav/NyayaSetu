@@ -75,7 +75,7 @@ export function logout() {
 }
 
 /** Real account deletion via DELETE /api/v1/users/me */
-export async function deleteAccount(confirmation: string = 'CONFIRM_DELETE_NYAYASETU_ACCOUNT') {
+export async function deleteAccount(confirmation: string = 'CONFIRM_DELETE_NYAYSETU_ACCOUNT') {
   await api.delete('/api/v1/users/me', {
     body: JSON.stringify({ confirmation }),
   })
@@ -102,7 +102,7 @@ export async function downloadMyData() {
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
   a.href = url
-  a.download = `nyayasetu-statutory-export-${exportRes.export_id}.json`
+  a.download = `nyaysetu-statutory-export-${exportRes.export_id}.json`
   if (typeof document !== 'undefined') {
     document.body.appendChild(a)
     a.click()

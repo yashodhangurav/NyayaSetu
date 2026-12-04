@@ -1,4 +1,4 @@
-"""Synthesized Specialized Legal Domain Chunks for NyayaSetu Canonical Corpus.
+"""Synthesized Specialized Legal Domain Chunks for NyaySetu Canonical Corpus.
 Covers Healthcare (KPME, Negligence), Direct/Indirect Tax, MSME Samadhaan, RTI, and Education.
 """
 

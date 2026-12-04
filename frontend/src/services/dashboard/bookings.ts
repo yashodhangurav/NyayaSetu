@@ -134,7 +134,7 @@ export async function createBooking(input: {
         scheduled_end: endTime.toISOString(),
         mode: backendMode,
         timezone: "Asia/Kolkata",
-        client_notes: `Consultation booked via NyayaSetu Portal for case ${input.caseId}`,
+        client_notes: `Consultation booked via NyaySetu Portal for case ${input.caseId}`,
         fee_inr: input.amount,
       });
 
@@ -201,14 +201,14 @@ export function downloadIcs(booking: Booking) {
   const ics = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
-    "PRODID:-//NyayaSetu//Consultation//EN",
+    "PRODID:-//NyaySetu//Consultation//EN",
     "BEGIN:VEVENT",
-    `UID:${booking.id}@nyayasetu.in`,
+    `UID:${booking.id}@nyaysetu.in`,
     `DTSTAMP:${fmt(new Date())}`,
     `DTSTART:${fmt(dt)}`,
     `DTEND:${fmt(end)}`,
     `SUMMARY:Consultation with ${booking.advocateName}`,
-    `DESCRIPTION:NyayaSetu Consultation (Reference: ${booking.id})`,
+    `DESCRIPTION:NyaySetu Consultation (Reference: ${booking.id})`,
     "END:VEVENT",
     "END:VCALENDAR",
   ].join("\r\n");

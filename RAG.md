@@ -1,13 +1,13 @@
-# NyayaSetu (न्यायसेतु) — Legal RAG & AI Assistant Specification
+# NyaySetu (न्यायसेतु) — Legal RAG & AI Assistant Specification
 
-> **The Single Authoritative Reference for NyayaSetu's Retrieval-Augmented Generation (RAG) Architecture, Statutory Knowledge Base, and Legal Chatbot Scope.**
+> **The Single Authoritative Reference for NyaySetu's Retrieval-Augmented Generation (RAG) Architecture, Statutory Knowledge Base, and Legal Chatbot Scope.**
 
 ---
 
 ## 1. Scope of the Legal Chatbot
 
 ### 1.1 Objective & Target Audience
-NyayaSetu's AI Legal Assistant is an India-focused citizen legal intelligence platform established in 2026. Its core mission is to demystify complex Indian statutes, empower citizens with immediate, verifiable, and plain-language legal clarity, and connect them with verified, empanelled advocates when formal legal intervention is required.
+NyaySetu's AI Legal Assistant is an India-focused citizen legal intelligence platform established in 2026. Its core mission is to demystify complex Indian statutes, empower citizens with immediate, verifiable, and plain-language legal clarity, and connect them with verified, empanelled advocates when formal legal intervention is required.
 
 **Primary User Personas:**
 - **Tenants & Landlords**: Security deposit disputes, unlawful eviction, maintenance duties, commercial and residential rent agreements.
@@ -60,10 +60,10 @@ Every legal assessment adheres to an editorial, evidence-grounded anatomy:
 
 ### 1.5 Regulatory Compliance & Strict Guardrails
 1. **Bar Council of India (BCI) Rule 36 Compliance**:
-   - NyayaSetu strictly prohibits advocate advertising, commercial fee bidding, or paid priority placements.
+   - NyaySetu strictly prohibits advocate advertising, commercial fee bidding, or paid priority placements.
    - Matching between citizens and advocates is purely merit-based, deterministic, and objective (scored by practice fit, court jurisdiction, language, and verified bar enrollment).
 2. **Mandatory Non-Advice Disclaimer**:
-   - *"NyayaSetu provides an AI-assisted preliminary legal assessment and advocate-discovery platform. It is not a law firm and does not provide formal legal advice. Submitting an inquiry does not establish an advocate-client relationship."*
+   - *"NyaySetu provides an AI-assisted preliminary legal assessment and advocate-discovery platform. It is not a law firm and does not provide formal legal advice. Submitting an inquiry does not establish an advocate-client relationship."*
 3. **Limitation Act Disclaimers**:
    - Statutory limitation periods (e.g., Limitation Act 1963, NI Act Section 142) provide preliminary guidance and must be verified by an empanelled advocate before legal filing.
 4. **Digital Personal Data Protection Act, 2023 (DPDP)**:
@@ -160,15 +160,15 @@ Retrieval combines two complementary indexing paths:
 4. **Cross-Encoder Reranker & Confidence Gating**: Reranks top 6–8 chunks. If top score $< 0.45$, the system triggers a low-confidence safe fallback, eliminating ungrounded answers.
 
 ### 2.4 LLM Generation & Structured Output
-- **Model**: Groq-hosted `qwen/qwen3.8-27b` (with fallback to `gemini-2.5-flash` or deterministic mock in test environments).
+- Legal chat uses the live provider selected by `AI_PROVIDER` (Groq or Gemini). A mock configuration reports provider unavailability for a question with matching evidence. Offline evaluations can explicitly invoke the deterministic provider.
 - **Prompt Structure**: Injects retrieved authentic Bare Act sections, clause headings, and judgment summaries.
 - **Strict Format**: Enforces a validated JSON schema containing `decision_badge`, `answer`, `legal_points`, `next_steps`, `deadline`, and `cited_references`.
 
 ### 2.5 Anti-Hallucination & Post-Generation Citation Validation
 Every LLM response is processed through `backend/app/modules/legal_assistant/citation_validator.py`:
-1. **Grounding Verification**: Verifies every cited reference against retrieved chunk checksums and source IDs.
-2. **Hallucination Pruning**: Extracts all statutory mentions (`Section \d+`) in the answer text. Any section not present in retrieved authentic chunks is flagged and pruned.
-3. **Prose Sanitization**: Neutralizes hallucinated mentions in the answer prose, replacing unsupported numbers with generic statutory references before returning the answer to the user.
+1. The provider cites numbered passages supplied with the question. Citation metadata comes from the corresponding retrieved record.
+2. The service checks source identity and section mentions against the retrieved passages.
+3. If it cannot verify the citations, chat withholds the legal conclusion. Missing evidence and generation failures have distinct response statuses.
 
 ### 2.6 Dual-Mode Resilience (Database + Bundled Corpus)
 - **Primary Mode**: PostgreSQL 16 + pgvector storing curated legal sources and embeddings.

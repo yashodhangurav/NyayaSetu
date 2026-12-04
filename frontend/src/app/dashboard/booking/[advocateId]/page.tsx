@@ -282,7 +282,7 @@ export default function BookingPage() {
             </p>
           </Card>
 
-          <Disclaimer variant="banner" text="A consultation constitutes a direct professional relationship between citizen and advocate. NyayaSetu provides matching infrastructure only." />
+          <Disclaimer variant="banner" text="A consultation constitutes a direct professional relationship between citizen and advocate. NyaySetu provides matching infrastructure only." />
         </aside>
       </div>
 

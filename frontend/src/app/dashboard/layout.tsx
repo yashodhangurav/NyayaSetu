@@ -168,7 +168,7 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
           </a>
         </div>
         <p className="px-1 text-[10.5px] leading-4 text-[#85725f] text-center">
-          NyayaSetu Bharat · Established 2026
+          NyaySetu Bharat · Established 2026
         </p>
       </div>
     </div>
@@ -327,14 +327,6 @@ function Header() {
             <BrandLogo compact />
           </div>
 
-          <div className="hidden flex-1 items-center gap-2 lg:flex">
-            <span className="inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-sans uppercase tracking-[0.14em] font-medium border border-[#e2d5c1] bg-[#dceada]/50 text-[#2e7d32] rounded-[2px]">
-              <span className="size-1.5 rounded-full bg-[#2e7d32]" aria-hidden="true" />
-              Verified Legal Portal
-            </span>
-            <span className="text-xs text-[#85725f]">Statutory information & advocate directory</span>
-          </div>
-
           <div className="ml-auto flex items-center gap-2">
             <LanguageSwitcher />
             <NotificationBell />
@@ -384,7 +376,7 @@ function Footer() {
           <a href="tel:15100" className="hover:text-[#2a1c12] underline-offset-4 hover:underline">
             Free Legal Aid: 15100
           </a>
-          <span>© 2026 NyayaSetu Bharat</span>
+          <span>© 2026 NyaySetu Bharat</span>
         </nav>
       </div>
     </footer>
@@ -467,7 +459,7 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 
   React.useEffect(() => {
     if (typeof window === "undefined") return;
-    const storedToken = localStorage.getItem("nyayasetu_token");
+    const storedToken = localStorage.getItem("nyaysetu_token");
     if (!storedToken && !user) router.push("/login");
   }, [user, router]);
 

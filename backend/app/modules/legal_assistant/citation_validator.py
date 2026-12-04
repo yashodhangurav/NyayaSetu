@@ -57,25 +57,13 @@ class CitationValidator:
         Returns:
             Tuple of (verified_citations, unverified_citations_detected)
         """
-        # 1. Build lookup sets of authentic sections and source titles present in retrieved context
+        # Register section numbers and explicit cross-references from retrieved passages.
         authentic_sections: Set[str] = set()
-        authentic_titles: Set[str] = set()
-        chunk_map: Dict[str, Dict[str, Any]] = {}
-
         for chunk in retrieved_chunks:
             sec = (chunk.get("section_number") or "").strip().lower()
-            title = (chunk.get("source_title") or "").strip().lower()
             chunk_body = (chunk.get("chunk_text") or "").lower()
-            if sec:
-                authentic_sections.add(sec)
-                chunk_map[sec] = chunk
-                for num in re.findall(r"\b\d+[a-z]?\b", sec):
-                    authentic_sections.add(f"section {num}")
-                    authentic_sections.add(num)
-                    chunk_map.setdefault(f"section {num}", chunk)
-            if title:
-                authentic_titles.add(title)
-                chunk_map[title] = chunk
+            for num in re.findall(r"\b\d+[a-z]?\b", sec):
+                authentic_sections.add(f"section {num}")
 
             # Also register authentic statutory cross-references appearing in the verified Bare Act chunk text
             for sec_group in re.findall(
@@ -84,11 +72,10 @@ class CitationValidator:
             ):
                 for cross_ref in re.findall(r"\d+[a-z]?", sec_group):
                     authentic_sections.add(f"section {cross_ref}")
-                    authentic_sections.add(cross_ref)
 
         verified_citations: List[CitationItem] = []
         unverified_detected: List[str] = []
-        seen_citations: Set[str] = set()
+        seen_citations = set()
 
         # 2. Validate claimed references provided by LLM provider
         for ref in claimed_references:
@@ -97,41 +84,28 @@ class CitationValidator:
             title = (ref.get("source_title") or "").strip()
             title_lower = title.lower()
 
-            # Check if this section or title was actually present in retrieved chunks
-            is_grounded = (sec_lower in authentic_sections) or (title_lower in authentic_titles)
-
-            if is_grounded:
-                cit_key = f"{title}_{sec}"
-                if cit_key not in seen_citations:
-                    seen_citations.add(cit_key)
-                    matching_chunk = next(
-                        (chunk for chunk in retrieved_chunks
-                         if ref.get("content_checksum") and chunk.get("content_checksum") == ref["content_checksum"]
-                         and chunk.get("source_title", "").strip().lower() == title_lower
-                         and (chunk.get("section_number") or "").strip().lower() == sec_lower),
-                        chunk_map.get(sec_lower) or chunk_map.get(title_lower) or {},
-                    )
-                    raw_text_snippet = matching_chunk.get("relevant_text") or (
-                        matching_chunk.get("chunk_text")[:280] + "..."
-                        if matching_chunk.get("chunk_text") and len(matching_chunk.get("chunk_text")) > 280
-                        else matching_chunk.get("chunk_text")
-                    )
-
-                    verified_citations.append(
-                        CitationItem(
-                            source_title=title or matching_chunk.get("source_title", "Official Bare Act"),
-                            source_type=ref.get("source_type") or matching_chunk.get("source_type", "BARE_ACT"),
-                            act_or_judgment_identifier=ref.get("act_or_judgment_identifier") or matching_chunk.get("act_or_judgment_identifier"),
-                            section_or_paragraph=sec or matching_chunk.get("section_number"),
-                            clause_heading=ref.get("clause_heading") or matching_chunk.get("clause_heading"),
-                            official_source_url=ref.get("official_source_url") or matching_chunk.get("official_source_url"),
-                            jurisdiction=matching_chunk.get("jurisdiction", "Union of India"),
-                            document_version=matching_chunk.get("document_version", "1.0"),
-                            relevant_text=raw_text_snippet,
-                            content_checksum=ref.get("content_checksum") or matching_chunk.get("content_checksum"),
-                            is_verified_in_corpus=True,
-                        )
-                    )
+            checksum = ref.get("content_checksum")
+            matches = [
+                chunk for chunk in retrieved_chunks
+                if (title_lower or checksum)
+                and (not title_lower or (chunk.get("source_title") or "").strip().lower() == title_lower)
+                and (not sec_lower or (chunk.get("section_number") or "").strip().lower() == sec_lower)
+                and (not checksum or chunk.get("content_checksum") == checksum)
+            ]
+            if len(matches) == 1:
+                chunk = matches[0]
+                key = chunk.get("content_checksum") or (title_lower, sec_lower)
+                if key in seen_citations:
+                    continue
+                seen_citations.add(key)
+                body = chunk.get("chunk_text") or ""
+                snippet = chunk.get("relevant_text") or (body[:280] + "..." if len(body) > 280 else body)
+                verified_citations.append(CitationItem.model_validate({
+                    **chunk,
+                    "section_or_paragraph": chunk.get("section_number"),
+                    "relevant_text": snippet,
+                    "is_verified_in_corpus": True,
+                }))
             else:
                 unverified_desc = f"{title} ({sec})" if sec else title
                 unverified_detected.append(unverified_desc)
@@ -141,7 +115,7 @@ class CitationValidator:
         mentioned_sections = re.findall(r"\bsection\s+(\d+[a-z]?)\b", answer_text, re.IGNORECASE)
         for mention in mentioned_sections:
             formatted_sec = f"section {mention.lower()}"
-            if not any(formatted_sec == s or f"section {mention.lower()}" in s for s in authentic_sections):
+            if formatted_sec not in authentic_sections:
                 unverified_detected.append(f"Section {mention} (Hallucinated / not in retrieved corpus)")
                 logger.warning(f"Pruned ungrounded section mention: Section {mention}")
 

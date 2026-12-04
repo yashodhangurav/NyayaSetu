@@ -1,4 +1,4 @@
-"""Generate the declarative NyayaSetu legal source candidate registry.
+"""Generate the declarative NyaySetu legal source candidate registry.
 
 This generator writes 37 schema columns of candidate metadata. It does NOT verify
 URLs, fetch documents, compute content hashes, or index chunks. Every generated
@@ -1672,8 +1672,8 @@ def get_all_expanded_sources() -> List[Dict[str, Any]]:
         title="IPC-CrPC-IEA to BNS-BNSS-BSA Criminal Law Concordance Mapping Table",
         source_type="INTERNAL_KNOWLEDGE_RESOURCE",
         tier="Tier 5",
-        authority="NyayaSetu Editorial & Legal Engineering Board",
-        official_url="https://nyayasetu.in/legal-engine/concordance",
+        authority="NyaySetu Editorial & Legal Engineering Board",
+        official_url="https://nyaysetu.in/legal-engine/concordance",
         exact_document_url="file://backend/rag/ingest/concordance_table.py",
         jurisdiction="Union of India",
         legal_domains="Criminal Law; Concordance; Statutory Conversion",
@@ -1681,17 +1681,17 @@ def get_all_expanded_sources() -> List[Dict[str, Any]]:
         published_date="2024-07-01",
         effective_date="2024-07-01",
         commencement_status="COMMENCED",
-        licence_or_terms="NyayaSetu Open Legal Engine Documentation",
+        licence_or_terms="NyaySetu Open Legal Engine Documentation",
         indexed_chunk_count=2,
     ))
 
     sources.append(create_source(
         source_id="SRC_REV_GLOSSARY_001",
-        title="NyayaSetu Comprehensive Trilingual Indian Legal Glossary (English-Kannada-Hindi)",
+        title="NyaySetu Comprehensive Trilingual Indian Legal Glossary (English-Kannada-Hindi)",
         source_type="INTERNAL_KNOWLEDGE_RESOURCE",
         tier="Tier 5",
-        authority="NyayaSetu Multilingual Legal Knowledge Working Group",
-        official_url="https://nyayasetu.in/legal-engine/glossary",
+        authority="NyaySetu Multilingual Legal Knowledge Working Group",
+        official_url="https://nyaysetu.in/legal-engine/glossary",
         exact_document_url="file://docs/MULTILINGUAL_GLOSSARY.json",
         jurisdiction="Union of India",
         legal_domains="Multilingual Lexicon; Revenue Terms; Regional Terminology",
@@ -1699,7 +1699,7 @@ def get_all_expanded_sources() -> List[Dict[str, Any]]:
         published_date="2024-07-01",
         effective_date="2024-07-01",
         commencement_status="COMMENCED",
-        licence_or_terms="NyayaSetu Open Legal Engine Documentation",
+        licence_or_terms="NyaySetu Open Legal Engine Documentation",
         indexed_chunk_count=2,
     ))
 

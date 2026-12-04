@@ -1,4 +1,4 @@
-"""Synthesized Banking, Consumer Protection & Labour Law Chunks for NyayaSetu RAG.
+"""Synthesized Banking, Consumer Protection & Labour Law Chunks for NyaySetu RAG.
 Covers Cheque Dishonour (NI Act), SARFAESI, Digital Lending, CPA 2019, Gratuity, and POSH.
 """
 

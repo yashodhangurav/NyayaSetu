@@ -18,7 +18,7 @@ export const partners: Lawyer[] = [
       "Drafted model tripartite development agreements adopted across NCR real estate consortiums."
     ],
     phone: "+91 11 2338 0147",
-    email: "rajeshwari.sen@nyayasetu.in",
+    email: "rajeshwari.sen@nyaysetu.in",
     image: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=900",
     isPartner: true,
   },
@@ -39,7 +39,7 @@ export const partners: Lawyer[] = [
       "Structured stock option (ESOP) and founder reverse-vesting trusts for over 45 high-growth Indian startups."
     ],
     phone: "+91 22 2267 0153",
-    email: "vikramaditya.deshmukh@nyayasetu.in",
+    email: "vikramaditya.deshmukh@nyaysetu.in",
     image: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=900",
     isPartner: true,
   },
@@ -60,7 +60,7 @@ export const partners: Lawyer[] = [
       "Regular commentator on BNSS arrest guidelines and digital evidence admissibility under BSA 2023."
     ],
     phone: "+91 11 2338 0154",
-    email: "harshvardhan.kapoor@nyayasetu.in",
+    email: "harshvardhan.kapoor@nyaysetu.in",
     image: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=900",
     isPartner: true,
   },
@@ -81,7 +81,7 @@ export const partners: Lawyer[] = [
       "Empanelled advisor on Sarfaesi Act enforcement for regional cooperative lending federations."
     ],
     phone: "+91 80 2221 0155",
-    email: "ananya.sundaram@nyayasetu.in",
+    email: "ananya.sundaram@nyaysetu.in",
     image: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=900",
     isPartner: true,
   },
@@ -102,7 +102,7 @@ export const partners: Lawyer[] = [
       "Conducted over 200 family mediation sessions with 86% amicable settlement without prolonged litigation."
     ],
     phone: "+91 44 2534 0156",
-    email: "priyadarshini.rao@nyayasetu.in",
+    email: "priyadarshini.rao@nyaysetu.in",
     image: "https://images.unsplash.com/photo-1573497019940-1c28c88b4f3e?auto=format&fit=crop&q=80&w=900",
     isPartner: true,
   },
@@ -123,7 +123,7 @@ export const partners: Lawyer[] = [
       "Authored handbook on West Bengal Land Reforms Act 1955 and municipal building regularisation rules."
     ],
     phone: "+91 33 2248 0157",
-    email: "devendra.banerjee@nyayasetu.in",
+    email: "devendra.banerjee@nyaysetu.in",
     image: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&q=80&w=900",
     isPartner: true,
   },
@@ -144,7 +144,7 @@ export const partners: Lawyer[] = [
       "Empanelled counsel for public interest foundations advocating for digital access to subordinate court records."
     ],
     phone: "+91 11 2338 0158",
-    email: "meenakshi.ramanathan@nyayasetu.in",
+    email: "meenakshi.ramanathan@nyaysetu.in",
     image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=900",
     isPartner: true,
   },

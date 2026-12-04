@@ -150,7 +150,7 @@ export default function LoginPage() {
     setLoading(true);
     try {
       await loginCitizen(phone || "98450 12345", otpValue);
-      const previouslyOnboarded = typeof window !== "undefined" && localStorage.getItem("nyayasetu_onboarded") === "true";
+      const previouslyOnboarded = typeof window !== "undefined" && localStorage.getItem("nyaysetu_onboarded") === "true";
       if (previouslyOnboarded) {
         router.push("/dashboard");
       } else {
@@ -277,7 +277,7 @@ export default function LoginPage() {
                     <div className="space-y-1.5 mb-6">
                       <Badge variant="stamp">Citizen Access</Badge>
                       <h1 className="font-serif text-[28px] sm:text-[32px] font-normal tracking-tight text-[#2a1c12] leading-tight">
-                        Sign In to NyayaSetu
+                        Sign In to NyaySetu
                       </h1>
                       <p className="text-xs sm:text-[13.5px] text-[#5b4a3b] leading-relaxed">
                         Access AI preliminary case assessments, verified advocate matches, and your matter ledger.
@@ -379,7 +379,7 @@ export default function LoginPage() {
                             id="email"
                             type="email"
                             autoComplete="email"
-                            placeholder="citizen@nyayasetu.in"
+                            placeholder="citizen@nyaysetu.in"
                             value={email}
                             onChange={(e) => setEmail(e.target.value)}
                             className="flex h-11 w-full rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] px-3.5 py-2 text-sm text-[#2a1c12] placeholder:text-[#85725f]/60 transition-colors focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
@@ -427,7 +427,7 @@ export default function LoginPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setEmail("citizen@nyayasetu.in");
+                              setEmail("citizen@nyaysetu.in");
                               setPassword("CitizenPassword2026");
                               setError("");
                             }}
@@ -439,7 +439,7 @@ export default function LoginPage() {
                           <button
                             type="button"
                             onClick={() => {
-                              setEmail("advocate@nyayasetu.in");
+                              setEmail("advocate@nyaysetu.in");
                               setPassword("AdvocatePassword2026");
                               setError("");
                             }}
@@ -658,7 +658,7 @@ export default function LoginPage() {
                               1. Legal Information, Not Legal Advice
                             </p>
                             <p>
-                              NyayaSetu provides automated statutory summaries and structured triage. Submitting an intake
+                              NyaySetu provides automated statutory summaries and structured triage. Submitting an intake
                               does not create an advocate-client relationship.
                             </p>
                           </div>
@@ -681,7 +681,7 @@ export default function LoginPage() {
                             className="mt-0.5 size-4 rounded-[2px] border-[#e2d5c1] accent-[#9a6a35]"
                           />
                           <span className="text-xs leading-relaxed text-[#2a1c12] font-medium">
-                            I understand that NyayaSetu provides legal information and triage, and does not replace qualified advocate representation.
+                            I understand that NyaySetu provides legal information and triage, and does not replace qualified advocate representation.
                           </span>
                         </label>
                       </div>
@@ -911,7 +911,7 @@ export default function LoginPage() {
 
       {/* Footer Strip */}
       <footer className="w-full border-t border-[#e2d5c1] py-4 text-center text-xs text-[#85725f]">
-        NyayaSetu (न्यायसेतु) Bharat · Established 2026 · Bar Council of India Rule 36 Compliant
+        NyaySetu (न्यायसेतु) Bharat · Established 2026 · Bar Council of India Rule 36 Compliant
       </footer>
 
       {/* TERMS & PRIVACY MODAL */}
@@ -919,7 +919,7 @@ export default function LoginPage() {
         isOpen={termsOpen}
         onClose={() => setTermsOpen(false)}
         title="Terms of Use and Statutory Privacy Policy"
-        description="Plain-language summary of your legal rights on NyayaSetu."
+        description="Plain-language summary of your legal rights on NyaySetu."
         size="md"
         footer={
           <Button variant="primary" size="sm" onClick={() => setTermsOpen(false)}>
@@ -933,7 +933,7 @@ export default function LoginPage() {
               1. Legal Information, Not Legal Advice
             </h4>
             <p>
-              NyayaSetu explains Indian statutes and helps you organize next steps. It does not act as your advocate,
+              NyaySetu explains Indian statutes and helps you organize next steps. It does not act as your advocate,
               does not create an advocate–client relationship, and does not guarantee an outcome. For formal advice on your
               specific matter, speak to a verified advocate or free legal aid.
             </p>

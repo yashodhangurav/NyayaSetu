@@ -1,1 +1,1 @@
-"""Test Suite for NyayaSetu Backend API."""
+"""Test Suite for NyaySetu Backend API."""

@@ -1,4 +1,4 @@
-"""Operational verification of NyayaSetu RAG pipeline across diverse citizen inquiries."""
+"""Operational verification of NyaySetu RAG pipeline across diverse citizen inquiries."""
 
 import os
 import sys

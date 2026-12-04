@@ -10,7 +10,7 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 ## Project-specific guidance
 
-This is the NyayaSetu frontend, not a generic Next.js starter. Read the
+This is the NyaySetu frontend, not a generic Next.js starter. Read the
 repository-level [`../AGENTS.md`](../AGENTS.md) and
 [`../docs/FRONTEND.md`](../docs/FRONTEND.md) before changing pages or data.
 
@@ -52,7 +52,7 @@ npm run start
 
 ### Content and compliance
 
-- Canonical identity: NyayaSetu (न्यायसेतु), India, established 2026.
+- Canonical identity: NyaySetu (न्यायसेतु), India, established 2026.
 - Do not add or extend Chicago/Illinois "Ellery Kowal LLP" copy.
 - Never remove the "not legal advice", "no advocate-client relationship", or BCI
   non-solicitation notices.

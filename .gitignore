@@ -46,7 +46,7 @@ next-env.d.ts
 !README.md
 !AGENTS.md
 !PAGE_CONSOLIDATION_PLAN.md
-!NYAYASETU_FINAL_AUDIT.md
+!NYAYSETU_FINAL_AUDIT.md
 !docs/**/*.md
 !backend/**/*.md
 !frontend/**/*.md

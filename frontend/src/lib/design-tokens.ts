@@ -1,5 +1,5 @@
 /**
- * NyayaSetu (न्यायसेतु) Design Tokens
+ * NyaySetu (न्यायसेतु) Design Tokens
  * 
  * Extracted directly from the design reference homepage (src/app/page.tsx, globals.css, navbar.tsx).
  * The homepage is the single source of truth for the visual identity.

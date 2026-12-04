@@ -1,4 +1,4 @@
-# NyayaSetu — Legal Scenario Catalog (Multi-Domain Citizen Problems)
+# NyaySetu — Legal Scenario Catalog (Multi-Domain Citizen Problems)
 
 **Specification Reference:** Section 28 (Scenario-Oriented Legal Guidance)
 **Total Documented Scenarios:** 6

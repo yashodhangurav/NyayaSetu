@@ -1,4 +1,4 @@
-"""Advocate Matching Engine for NyayaSetu.
+"""Advocate Matching Engine for NyaySetu.
 
 Implements multi-criteria objective matching based on Indian judicial practice domains,
 territorial jurisdiction, linguistic alignment, and PostGIS/geodesic proximity.

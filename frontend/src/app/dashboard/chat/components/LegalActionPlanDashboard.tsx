@@ -362,7 +362,7 @@ export function LegalActionPlanDashboard({
         )}
 
         <p className="mt-3 font-sans text-[11px] leading-relaxed text-[#8c7b6a] border-t border-[#e2d5c1] pt-3">
-          NyayaSetu provides AI-assisted information only. This roadmap should be reviewed by a qualified advocate before you take any action. NyayaSetu does not provide legal advice.
+          NyaySetu provides AI-assisted information only. This roadmap should be reviewed by a qualified advocate before you take any action. NyaySetu does not provide legal advice.
         </p>
       </div>
     </div>

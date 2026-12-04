@@ -30,7 +30,7 @@ from app.core.logging import logger
 
 
 class Base(DeclarativeBase):
-    """Base class for all SQLAlchemy 2 ORM models in NyayaSetu."""
+    """Base class for all SQLAlchemy 2 ORM models in NyaySetu."""
 
     def to_dict(self) -> Dict[str, Any]:
         """Convert model instance attributes to a serializable dictionary."""
@@ -232,7 +232,7 @@ async def initialize_database() -> None:
 
     If `USE_LOCAL_DATABASE` is enabled, or if the configured external database
     cannot be reached when `LOCAL_DATABASE_FALLBACK` is enabled, the engine
-    switches to local SQLite (`backend/nyayasetu.db`) and creates all ORM tables.
+    switches to local SQLite (`backend/nyaysetu.db`) and creates all ORM tables.
     """
     if not settings.is_sqlite:
         if settings.USE_LOCAL_DATABASE:

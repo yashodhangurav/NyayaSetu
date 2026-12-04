@@ -50,7 +50,7 @@ export function AboutStrip() {
         {/* Large Editorial Lead Statement */}
         <div className="max-w-5xl mb-14 lg:mb-16">
           <h2 className="font-serif text-[28px] sm:text-[38px] lg:text-[46px] leading-[1.14] tracking-[-0.035em] font-normal text-[#2a1c12]">
-            NyayaSetu simplifies complex legal problems into clear steps, document guidance, and advocate connections,{" "}
+            NyaySetu simplifies complex legal problems into clear steps, document guidance, and advocate connections,{" "}
             <span className="text-[#85725f]">
               so every citizen can understand their legal position before making critical decisions.
             </span>
@@ -76,7 +76,7 @@ export function AboutStrip() {
               Navigating the legal system in India can feel intimidating. Complex statutory language, uncertain procedural timelines, and opaque fees often leave citizens and entrepreneurs unsure of their first step.
             </p>
             <p>
-              NyayaSetu provides an accessible, human-friendly bridge: preliminary AI-assisted case assessment, document checklists, and transparent discovery of verified Bar Council advocates across District Courts, High Courts, and the Supreme Court.
+              NyaySetu provides an accessible, human-friendly bridge: preliminary AI-assisted case assessment, document checklists, and transparent discovery of verified Bar Council advocates across District Courts, High Courts, and the Supreme Court.
             </p>
           </div>
 

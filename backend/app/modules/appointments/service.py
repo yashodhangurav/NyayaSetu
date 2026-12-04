@@ -103,7 +103,7 @@ class AppointmentService:
                 break
             ref_code = cls._generate_booking_reference()
 
-        meeting_link = f"https://meet.nyayasetu.gov.in/room/{ref_code}" if payload.mode == "VIDEO_CONFERENCE" else None
+        meeting_link = f"https://meet.nyaysetu.gov.in/room/{ref_code}" if payload.mode == "VIDEO_CONFERENCE" else None
 
         appointment = Appointment(
             booking_reference=ref_code,

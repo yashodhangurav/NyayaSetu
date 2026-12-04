@@ -1,11 +1,11 @@
-# NyayaSetu (न्यायसेतु)
+# NyaySetu (न्यायसेतु)
 
 **Legal Help Should Be Clear. Justice Should Be Accessible.**
 
-NyayaSetu is an India-focused legal technology platform bridging citizens and verified advocates, established in 2026. The platform combines an editorial-grade client application with a resilient Python FastAPI modular monolith, providing deterministic legal triage, geospatial advocate matching under Bar Council of India (BCI) Rule 36, secure evidence vaults, statutory limitation tracking, and grounded retrieval-augmented generation (RAG) over verified Indian Bare Acts.
+NyaySetu is an India-focused legal technology platform bridging citizens and verified advocates, established in 2026. The platform combines an editorial-grade client application with a resilient Python FastAPI modular monolith, providing deterministic legal triage, geospatial advocate matching under Bar Council of India (BCI) Rule 36, secure evidence vaults, statutory limitation tracking, and grounded retrieval-augmented generation (RAG) over verified Indian Bare Acts.
 
 > [!IMPORTANT]
-> **Mandatory Statutory Disclosure:** NyayaSetu provides an AI-assisted preliminary legal assessment and advocate-discovery platform. It is **not** a law firm and does not provide legal advice under the Advocates Act, 1961. Submitting an intake request does **not** create an advocate-client relationship. Advocates listed on the platform do not solicit work or advertise fee schedules, in compliance with Rule 36, Chapter II, Part VI of the Bar Council of India Rules.
+> **Mandatory Statutory Disclosure:** NyaySetu provides an AI-assisted preliminary legal assessment and advocate-discovery platform. It is **not** a law firm and does not provide legal advice under the Advocates Act, 1961. Submitting an intake request does **not** create an advocate-client relationship. Advocates listed on the platform do not solicit work or advertise fee schedules, in compliance with Rule 36, Chapter II, Part VI of the Bar Council of India Rules.
 
 
 ## Run locally

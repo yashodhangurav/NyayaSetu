@@ -96,7 +96,7 @@ class AutomaticFormatValidator(VerificationProvider):
             is_valid=is_valid,
             method="AUTOMATIC",
             evidence_level=None,  # Format check alone is NOT evidence
-            source_name="NyayaSetu Format Validator",
+            source_name="NyaySetu Format Validator",
             message=message,
         )
 

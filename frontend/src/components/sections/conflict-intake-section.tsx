@@ -140,10 +140,10 @@ export function ConflictIntakeSection() {
             {/* Office & Helpline Note */}
             <div className="p-4 border border-[#e2d5c1] bg-[#fffaf2] text-xs font-mono text-[#85725f] space-y-1">
               <div className="text-[#2a1c12] font-semibold uppercase tracking-wider">
-                NyayaSetu Bharat · Legal Triage & Coordination Desk
+                NyaySetu Bharat · Legal Triage & Coordination Desk
               </div>
               <div>New Delhi · Mumbai · Bengaluru · Kolkata · Chennai · Hyderabad</div>
-              <div>Toll-Free: 1800-NYAYA-SETU (1800-692-9273) · Mon-Sat 9 AM - 8 PM IST</div>
+              <div>Toll-Free: 1800-NYAY-SETU (1800-692-9273) · Mon-Sat 9 AM - 8 PM IST</div>
             </div>
           </div>
 
@@ -324,7 +324,7 @@ export function ConflictIntakeSection() {
                         className="mt-0.5 h-4 w-4 rounded-none border-[#e2d5c1] accent-[#9a6a35] cursor-pointer"
                       />
                       <span className="leading-relaxed">
-                        I understand that NyayaSetu provides an AI-assisted preliminary legal assessment and advocate discovery platform. It does not provide guaranteed legal outcomes or replace independent advice from a licensed advocate under the Advocates Act, 1961.
+                        I understand that NyaySetu provides an AI-assisted preliminary legal assessment and advocate discovery platform. It does not provide guaranteed legal outcomes or replace independent advice from a licensed advocate under the Advocates Act, 1961.
                       </span>
                     </label>
                     {errors.nonConfidentialAcknowledged && (

@@ -13,7 +13,12 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.modules.admin.models import AuditLog
 from app.modules.legal_assistant.citation_validator import CitationValidator
-from app.modules.legal_assistant.llm_provider import get_llm_provider
+from app.modules.legal_assistant.llm_provider import (
+    PROVIDER_UNAVAILABLE_MESSAGE,
+    get_llm_provider,
+    insufficient_evidence,
+    structured_generation_error,
+)
 from app.modules.legal_assistant.retrieval import LegalRetrievalEngine
 from app.modules.legal_assistant.schemas import LegalAskRequest, LegalAskResponse
 from app.modules.users.models import User
@@ -23,6 +28,17 @@ from rag.search.hybrid_search import LegalHybridSearchEngine
 
 # Global singleton hybrid search engine
 _hybrid_engine: Optional[LegalHybridSearchEngine] = None
+
+# Match explicit output instructions, such as "give the number of days only".
+# This controls optional sections after generation and citation validation.
+_SHORT_FORMAT = r"(?:the |a |an )?(?:short answer|answer|number(?: of \w+)?|amount|(?:\w+ )?period|time limit|date)"
+_SHORT_ANSWER_REQUEST = re.compile(
+    rf"(?:^|[.!?;,\n])\s*(?:please\s+)?"
+    rf"(?:(?:only|just)\s+(?:(?:give|state|return|provide)\s+)?{_SHORT_FORMAT}"
+    rf"|(?:give|state|return|provide|respond with|answer with)\s+(?:(?:only|just)\s+{_SHORT_FORMAT}|{_SHORT_FORMAT}\s+only))"
+    r"\s*(?:[.!?;]|$)",
+    re.IGNORECASE,
+)
 
 def get_hybrid_engine() -> LegalHybridSearchEngine:
     global _hybrid_engine
@@ -119,14 +135,18 @@ class LegalAssistantService:
                         "is_verified_in_corpus": True,
                     })
 
-        # 4. Generate structured grounded answer via LLM Provider (Groq in dev/prod, Deterministic in test)
         llm = get_llm_provider()
-        llm_output = await run_in_threadpool(
-            llm.generate_legal_answer,
-            query=payload.query,
-            retrieved_chunks=retrieved_chunks,
-            language=detected_lang,
-        )
+        if not retrieved_chunks:
+            llm_output = insufficient_evidence(detected_lang)
+        elif llm.is_mock:
+            llm_output = structured_generation_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
+        else:
+            llm_output = await run_in_threadpool(
+                llm.generate_legal_answer,
+                query=payload.query,
+                retrieved_chunks=retrieved_chunks,
+                language=detected_lang,
+            )
 
         generation_status = str(llm_output.get("generation_status") or "ok")
         generation_error = llm_output.get("generation_error")
@@ -148,6 +168,8 @@ class LegalAssistantService:
                 confidence_note=None,
                 follow_up_suggestions=[],
                 retrieved_chunks_count=len(retrieved_chunks),
+                retrieval_source=retrieval_source,
+                evidence_sufficient=False,
                 generation_status=generation_status,
                 generation_error=safe_answer,
                 retry_after_seconds=retry_after_seconds,
@@ -158,22 +180,32 @@ class LegalAssistantService:
 
         # 5. Validate citations strictly against retrieved context
         raw_claimed_refs = llm_output.get("cited_references", [])
-        raw_answer = llm_output.get("answer", "")
+        answer_parts = [llm_output["answer"]]
+        answer_parts.extend(point["explanation"] for point in llm_output.get("legal_points", []))
+        for field in ("next_steps", "suggested_next_steps", "documents_to_gather", "facts_to_confirm", "follow_up_suggestions"):
+            answer_parts.extend(llm_output.get(field) or [])
+        deadline = llm_output.get("deadline") or {}
+        answer_parts.extend([deadline.get("title") or "", deadline.get("statutory_basis") or ""])
         verified_citations, unverified_pruned = CitationValidator.validate_and_filter_citations(
-            answer_text=raw_answer,
+            answer_text="\n".join(answer_parts),
             claimed_references=raw_claimed_refs,
             retrieved_chunks=retrieved_chunks,
         )
-        final_answer = CitationValidator.sanitize_answer_prose(raw_answer, unverified_pruned)
-
         sources_found = (
-            llm_output.get("sources_found", False)
-            and len(verified_citations) > 0
-            and len(retrieved_chunks) > 0
+            generation_status == "ok"
+            and bool(llm_output.get("sources_found") and verified_citations)
+            and not unverified_pruned
         )
-
-        if not retrieved_chunks:
-            sources_found = False
+        if not sources_found:
+            llm_output = insufficient_evidence(detected_lang)
+            verified_citations = []
+            generation_status = llm_output["generation_status"]
+        elif _SHORT_ANSWER_REQUEST.search(payload.query):
+            for field in (
+                "legal_points", "next_steps", "suggested_next_steps", "documents_to_gather",
+                "facts_to_confirm", "follow_up_suggestions", "deadline",
+            ):
+                llm_output.pop(field, None)
 
         # 6. Build DeadlineInfo if provided
         deadline_obj = None
@@ -213,16 +245,11 @@ class LegalAssistantService:
                 await db.rollback()
 
         next_steps = llm_output.get("next_steps") or llm_output.get("suggested_next_steps") or []
-        follow_ups = llm_output.get("follow_up_suggestions") or [
-            "What specific documents should I prepare for this matter?",
-            "What is the statutory limitation deadline for taking legal action?",
-            "Can an empanelled advocate assist in drafting a response or petition?",
-        ]
 
         return LegalAskResponse(
             query=payload.query,
             detected_language=detected_lang,
-            answer=final_answer,
+            answer=llm_output["answer"],
             decision_badge=llm_output.get("decision_badge", "Self-help first"),
             sources_found=sources_found,
             citations=verified_citations,
@@ -234,7 +261,7 @@ class LegalAssistantService:
             deadline=deadline_obj,
             confidence_level=llm_output.get("confidence_level", "HIGH") if sources_found else "LOW",
             confidence_note=llm_output.get("confidence_note"),
-            follow_up_suggestions=follow_ups,
+            follow_up_suggestions=llm_output.get("follow_up_suggestions") or [],
             retrieved_chunks_count=len(retrieved_chunks),
             evidence_sufficient=sources_found,
             retrieval_source=retrieval_source,

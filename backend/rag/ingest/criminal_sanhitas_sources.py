@@ -1,4 +1,4 @@
-"""Synthesized Criminal Law & Sanhitas 2023 Chunks for NyayaSetu Canonical Corpus.
+"""Synthesized Criminal Law & Sanhitas 2023 Chunks for NyaySetu Canonical Corpus.
 Provides structured summaries of BNS, BNSS, BSA, NDPS, POCSO, and Victim Rights.
 """
 

@@ -135,7 +135,7 @@ class AccountDeleteRequest(BaseModel):
     """Explicit confirmation payload required to execute account purge."""
     confirmation: str = Field(
         ...,
-        description="Must match 'CONFIRM_DELETE_NYAYASETU_ACCOUNT'",
+        description="Must match 'CONFIRM_DELETE_NYAYSETU_ACCOUNT'",
     )
     reason: Optional[str] = Field(None, max_length=500, description="Optional citizen feedback for departure")
 

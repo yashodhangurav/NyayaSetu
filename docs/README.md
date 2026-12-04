@@ -1,6 +1,6 @@
-# NyayaSetu Documentation
+# NyaySetu Documentation
 
-Consolidated documentation for NyayaSetu (न्यायसेतु). This folder is the shared knowledge base for humans and AI agents.
+Consolidated documentation for NyaySetu (न्यायसेतु). This folder is the shared knowledge base for humans and AI agents.
 
 ## Start here
 

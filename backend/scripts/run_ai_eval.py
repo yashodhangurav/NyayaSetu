@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""NyayaSetu AI Legal Assistant — Comprehensive Automated Evaluation Runner.
+"""NyaySetu AI Legal Assistant — Comprehensive Automated Evaluation Runner.
 
 Executes the 18 Golden Dataset test scenarios across all 12 platform legal domains,
 measuring empirical grounding, retrieval accuracy, citation fidelity, abstention rate,
@@ -272,7 +272,7 @@ GOLDEN_BENCHMARK_SCENARIOS: List[Dict[str, Any]] = [
 # ──────────────────────────────────────────────────────────────
 
 class BenchmarkRunner:
-    """Automated benchmark runner for the NyayaSetu Grounded AI Legal Assistant."""
+    """Automated benchmark runner for the NyaySetu Grounded AI Legal Assistant."""
 
     def __init__(self, engine):
         self.engine = engine
@@ -430,7 +430,7 @@ class BenchmarkRunner:
 
 async def main_async(json_out_path: Optional[str] = None):
     print("=" * 80)
-    print("⚖️  NYAYASETU AI LEGAL ASSISTANT — GROUNDING & RAG BENCHMARK EVALUATION")
+    print("⚖️  NYAYSETU AI LEGAL ASSISTANT — GROUNDING & RAG BENCHMARK EVALUATION")
     print("=" * 80)
     print(f"Total Golden Dataset Scenarios: {len(GOLDEN_BENCHMARK_SCENARIOS)}")
     print("Environment: in-memory isolated database with curated 20-statute corpus")
@@ -540,7 +540,7 @@ async def main_async(json_out_path: Optional[str] = None):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="NyayaSetu AI Evaluation Runner")
+    parser = argparse.ArgumentParser(description="NyaySetu AI Evaluation Runner")
     parser.add_argument("--json-out", type=str, default=None, help="Path to save JSON benchmark results")
     args = parser.parse_args()
 

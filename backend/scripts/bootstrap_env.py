@@ -1,4 +1,4 @@
-"""Bootstrap a portable local development environment for the NyayaSetu backend.
+"""Bootstrap a portable local development environment for the NyaySetu backend.
 
 The script works on macOS, Linux and Windows. It creates a fresh virtual
 environment at the repository root (``venv/``), installs the pinned backend

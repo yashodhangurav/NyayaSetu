@@ -50,7 +50,7 @@ def create_application() -> FastAPI:
     app = FastAPI(
         title=settings.APP_NAME,
         version=settings.APP_VERSION,
-        description="NyayaSetu (न्यायसेतु) — AI-Powered Legal Advisor & Advocate Matching Platform API",
+        description="NyaySetu (न्यायसेतु) — AI-Powered Legal Advisor & Advocate Matching Platform API",
         docs_url="/docs" if settings.DEBUG else None,
         redoc_url="/redoc" if settings.DEBUG else None,
         openapi_url=f"{settings.API_V1_PREFIX}/openapi.json" if settings.DEBUG else None,

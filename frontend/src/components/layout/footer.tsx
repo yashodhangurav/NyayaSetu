@@ -20,7 +20,7 @@ export function Footer() {
           <div className="lg:col-span-2 space-y-4">
             <Link href="/" className="inline-block">
               <span className="font-serif text-2xl lg:text-3xl font-normal text-[#f3ece1] tracking-tight">
-                NyayaSetu Bharat
+                NyaySetu Bharat
               </span>
             </Link>
             <p className="max-w-sm text-sm text-[#b8a695] leading-relaxed">
@@ -28,8 +28,8 @@ export function Footer() {
             </p>
             <div className="pt-2 text-xs text-[#85725f] space-y-1 font-sans">
               <div>New Delhi · Mumbai · Bengaluru · Kolkata · Chennai · Hyderabad</div>
-              <div>Toll-Free Legal Helpline: 1800-NYAYA-SETU (1800-692-9273)</div>
-              <div>Direct: support@nyayasetu.in · advocates@nyayasetu.in</div>
+              <div>Toll-Free Legal Helpline: 1800-NYAY-SETU (1800-692-9273)</div>
+              <div>Direct: support@nyaysetu.in · advocates@nyaysetu.in</div>
             </div>
           </div>
 
@@ -60,7 +60,7 @@ export function Footer() {
             <ul className="mt-4 space-y-2.5 text-sm">
               <li>
                 <Link href="/firm" className="text-[#b8a695] hover:text-[#f3ece1] transition-colors">
-                  About NyayaSetu
+                  About NyaySetu
                 </Link>
               </li>
               <li>
@@ -108,9 +108,9 @@ export function Footer() {
         {/* Bar Council of India Regulatory Notice & Copyright */}
         <div className="mt-16 border-t border-[#3f2c1f] pt-8 flex flex-col md:flex-row items-start md:items-center justify-between text-xs text-[#85725f] gap-4">
           <div className="space-y-1">
-            <div>© 2026 NyayaSetu Technologies (India) Pvt. Ltd. All rights reserved.</div>
+            <div>© 2026 NyaySetu Technologies (India) Pvt. Ltd. All rights reserved.</div>
             <div className="text-[11px] text-[#85725f]/80 max-w-2xl">
-              Bar Council of India Disclaimer: In accordance with Rule 36 of the Bar Council of India Rules, advocates do not advertise or solicit work through this website. NyayaSetu is an informational technology platform. AI evaluations are for preliminary legal education and do not constitute formal legal counsel or replace a licensed advocate under the Advocates Act, 1961.
+              Bar Council of India Disclaimer: In accordance with Rule 36 of the Bar Council of India Rules, advocates do not advertise or solicit work through this website. NyaySetu is an informational technology platform. AI evaluations are for preliminary legal education and do not constitute formal legal counsel or replace a licensed advocate under the Advocates Act, 1961.
             </div>
           </div>
           <div className="flex items-center space-x-6 text-xs text-[#b8a695]">

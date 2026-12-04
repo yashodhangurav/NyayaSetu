@@ -1,4 +1,4 @@
-"""Case Triage Engine for NyayaSetu.
+"""Case Triage Engine for NyaySetu.
 
 Provides structured, deterministic assessment of legal intake data adhering to Indian
 procedural law (CrPC/BNSS, CPC, NI Act, Consumer Protection Act 2019, NALSA Act 1987).

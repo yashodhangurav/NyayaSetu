@@ -5,7 +5,7 @@ from typing import List, Optional, Union
 from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Repository backend root (…/NyayaSetu/backend). Used to anchor relative
+# Repository backend root (…/NyaySetu/backend). Used to anchor relative
 # SQLite file paths so the database is the same file regardless of the
 # directory the server is launched from.
 BACKEND_ROOT = Path(__file__).resolve().parents[2]
@@ -27,7 +27,7 @@ class Settings(BaseSettings):
     # Application Meta
     ENVIRONMENT: str = "development"
     DEBUG: bool = True
-    APP_NAME: str = "NyayaSetu Backend API"
+    APP_NAME: str = "NyaySetu Backend API"
     APP_VERSION: str = "0.1.0"
     API_V1_PREFIX: str = "/api/v1"
 
@@ -55,12 +55,12 @@ class Settings(BaseSettings):
         return ["*"]
 
     # Database Configuration
-    # Local SQLite database (`backend/nyayasetu.db`) is used by default whenever
+    # Local SQLite database (`backend/nyaysetu.db`) is used by default whenever
     # USE_LOCAL_DATABASE is true, no database is configured, or an external
     # database cannot be reached (when LOCAL_DATABASE_FALLBACK is true).
     USE_LOCAL_DATABASE: bool = True
     LOCAL_DATABASE_FALLBACK: bool = True
-    DATABASE_URL: str = "sqlite+aiosqlite:///./nyayasetu.db"
+    DATABASE_URL: str = "sqlite+aiosqlite:///./nyaysetu.db"
     DATABASE_URL_SYNC: Optional[str] = None
     TEST_DATABASE_URL: str = "sqlite+aiosqlite:///./test.db"
 
@@ -69,7 +69,7 @@ class Settings(BaseSettings):
     def assemble_database_url(cls, value: Optional[str]) -> str:
         """Normalize database URLs and anchor relative SQLite paths to the backend root."""
         if not value or not str(value).strip():
-            return cls._resolve_sqlite_url("sqlite+aiosqlite:///./nyayasetu.db")
+            return cls._resolve_sqlite_url("sqlite+aiosqlite:///./nyaysetu.db")
         value = str(value).strip()
         if value.startswith("postgresql://"):
             return value.replace("postgresql://", "postgresql+psycopg://", 1)
@@ -84,12 +84,12 @@ class Settings(BaseSettings):
     @property
     def local_sqlite_url(self) -> str:
         """Absolute async SQLite URL under backend/ for local persistence."""
-        return self._resolve_sqlite_url("sqlite+aiosqlite:///./nyayasetu.db")
+        return self._resolve_sqlite_url("sqlite+aiosqlite:///./nyaysetu.db")
 
     @property
     def local_sqlite_sync_url(self) -> str:
         """Absolute sync SQLite URL under backend/ for local persistence."""
-        return self._resolve_sqlite_url("sqlite:///./nyayasetu.db")
+        return self._resolve_sqlite_url("sqlite:///./nyaysetu.db")
 
     @model_validator(mode="after")
     def _prefer_local_database_when_enabled(self) -> "Settings":
@@ -195,7 +195,7 @@ class Settings(BaseSettings):
         "application/pdf,text/html,text/plain,application/xml,text/xml,"
         "application/xhtml+xml,application/octet-stream"
     )
-    RAG_FETCH_USER_AGENT: str = "NyayaSetuLegalResearch/1.0 (+https://nyayasetu.in)"
+    RAG_FETCH_USER_AGENT: str = "NyaySetuLegalResearch/1.0 (+https://nyaysetu.in)"
     RAG_SYNC_CONCURRENCY: int = 2
     RAG_DISCOVERY_MAX_DOCUMENTS: int = 50
     RAG_NEURAL_EMBEDDING_ENABLED: bool = False
@@ -214,7 +214,7 @@ class Settings(BaseSettings):
     LOG_FORMAT: str = "json"
 
     # Security, JWT & Authentication Tokens
-    SECRET_KEY: str = "local-dev-secret-key-nyayasetu-2026-development-only-min32"
+    SECRET_KEY: str = "local-dev-secret-key-nyaysetu-2026-development-only-min32"
     ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
     REFRESH_TOKEN_EXPIRE_DAYS: int = 7

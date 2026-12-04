@@ -1,4 +1,4 @@
-"""Curated, verified statutory Indian legal sources for NyayaSetu RAG.
+"""Curated, verified statutory Indian legal sources for NyaySetu RAG.
 
 Covers 10 core Indian legal practice domains with verified Bare Act text,
 statutory section numbers, official gazette citations, and government portal URLs:

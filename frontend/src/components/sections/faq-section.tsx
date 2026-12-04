@@ -26,7 +26,7 @@ export function FaqSection() {
               <span className="text-[#a89682]">answered.</span>
             </h2>
             <p className="text-[14px] sm:text-[15px] text-[#5b4a3b] leading-[1.6] pt-2">
-              Still unsure? Call <span className="font-medium text-[#2a1c12]">1800-NYAYA-SETU (1800-692-9273)</span> and our legal triage desk will guide you.
+              Still unsure? Call <span className="font-medium text-[#2a1c12]">1800-NYAY-SETU (1800-692-9273)</span> and our legal triage desk will guide you.
             </p>
           </div>
 

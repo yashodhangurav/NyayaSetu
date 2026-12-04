@@ -1,4 +1,4 @@
-"""Embedding Provider Abstraction for NyayaSetu RAG.
+"""Embedding Provider Abstraction for NyaySetu RAG.
 
 Provides a pluggable interface for dense vector embeddings, allowing Google Gemini
 (via the official google-genai SDK text-embedding-004) or a fast offline deterministic

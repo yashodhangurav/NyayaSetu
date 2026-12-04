@@ -175,7 +175,7 @@ async def _registry(args: argparse.Namespace) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description="NyayaSetu legal source registry operations")
+    parser = argparse.ArgumentParser(description="NyaySetu legal source registry operations")
     sub = parser.add_subparsers(dest="command", required=True)
 
     bootstrap = sub.add_parser("bootstrap", help="Load declared CSV sources into the persistent registry")

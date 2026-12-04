@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-End Audit and Verification Script for NyayaSetu Cloudflare R2 Document Storage.
+"""End-to-End Audit and Verification Script for NyaySetu Cloudflare R2 Document Storage.
 
 Executes all 12 required audit scenarios against the FastAPI application and storage abstraction:
 1. Upload a PDF and image.
@@ -33,7 +33,7 @@ import uuid
 # Set test environment flags
 os.environ["ENVIRONMENT"] = "testing"
 os.environ["DEBUG"] = "true"
-os.environ["SECRET_KEY"] = "audit-secret-key-32-chars-minimum-nyayasetu-jwt"
+os.environ["SECRET_KEY"] = "audit-secret-key-32-chars-minimum-nyaysetu-jwt"
 
 # Ensure backend root is on sys.path
 backend_dir = Path(__file__).resolve().parent.parent
@@ -105,7 +105,7 @@ class InstrumentedR2StorageProvider(BaseStorageProvider):
 
     def __init__(
         self,
-        bucket_name: str = "nyayasetu-vault-audit",
+        bucket_name: str = "nyaysetu-vault-audit",
         endpoint_url: str = "https://mock-account.r2.cloudflarestorage.com",
     ):
         self.bucket_name = bucket_name
@@ -184,7 +184,7 @@ class InstrumentedR2StorageProvider(BaseStorageProvider):
 async def run_all_audit_tests():
     """Execute complete 12-stage audit suite."""
     print("=" * 80)
-    print("      NYAYASETU END-TO-END DOCUMENT STORAGE & R2 AUDIT SUITE")
+    print("      NYAYSETU END-TO-END DOCUMENT STORAGE & R2 AUDIT SUITE")
     print("=" * 80)
     print(f"Timestamp: {datetime.now(timezone.utc).isoformat()}")
     print(f"Python Runtime: {sys.version.split()[0]}")
@@ -213,7 +213,7 @@ async def run_all_audit_tests():
     app.dependency_overrides[get_db] = override_get_db
 
     # 2. Setup instrumented R2 provider
-    r2_provider = InstrumentedR2StorageProvider(bucket_name="nyayasetu-vault-audit")
+    r2_provider = InstrumentedR2StorageProvider(bucket_name="nyaysetu-vault-audit")
     set_storage_provider(r2_provider)
 
     transport = ASGITransport(app=app)
@@ -554,7 +554,7 @@ async def run_all_audit_tests():
         t8_start = time.time()
         # Simulate server restart by tearing down singleton and reconstructing provider with persisted R2 state
         set_storage_provider(None)
-        restarted_r2_provider = InstrumentedR2StorageProvider(bucket_name="nyayasetu-vault-audit")
+        restarted_r2_provider = InstrumentedR2StorageProvider(bucket_name="nyaysetu-vault-audit")
         # Persist R2 bucket data across the restart boundary
         restarted_r2_provider.objects = dict(r2_provider.objects)
         restarted_r2_provider.object_metadata = dict(r2_provider.object_metadata)
@@ -670,7 +670,7 @@ async def run_all_audit_tests():
             STORAGE_PROVIDER="r2",
             STORAGE_ACCESS_KEY_ID="valid_key",
             STORAGE_SECRET_ACCESS_KEY="",
-            STORAGE_BUCKET="nyayasetu-vault",
+            STORAGE_BUCKET="nyaysetu-vault",
             STORAGE_ENDPOINT_URL="https://cf.r2.cloudflarestorage.com",
             AI_PROVIDER="mock",
         )
@@ -798,10 +798,10 @@ def generate_markdown_report(report_path: Path):
     total_time = round(time.time() - tracker.start_time, 2)
 
     report_lines = [
-        "# NyayaSetu Cloudflare R2 Document Storage End-to-End Audit Report",
+        "# NyaySetu Cloudflare R2 Document Storage End-to-End Audit Report",
         "",
         f"**Date:** {datetime.now(timezone.utc).strftime('%B %d, %Y - %H:%M:%S UTC')}  ",
-        "**Environment:** NyayaSetu Backend API (FastAPI 0.115 + SQLAlchemy 2.0 Asyncio)  ",
+        "**Environment:** NyaySetu Backend API (FastAPI 0.115 + SQLAlchemy 2.0 Asyncio)  ",
         "**Target Architecture:** Cloudflare R2 Private Bucket (S3-Compatible API) + PostgreSQL 16 Metadata  ",
         f"**Audit Status:** {'PASSED (12/12)' if failed_tests == 0 else 'FAILED'}  ",
         f"**Total Execution Time:** {total_time} seconds  ",
@@ -810,7 +810,7 @@ def generate_markdown_report(report_path: Path):
         "",
         "## 1. Executive Summary",
         "",
-        "An end-to-end audit of NyayaSetu's new document storage architecture was executed to verify provider independence, Cloudflare R2 integration, cryptographic integrity, tenant isolation, and failure recovery. All 12 test sections were physically executed against live application endpoints, and zero regressions or credential leaks were detected.",
+        "An end-to-end audit of NyaySetu's new document storage architecture was executed to verify provider independence, Cloudflare R2 integration, cryptographic integrity, tenant isolation, and failure recovery. All 12 test sections were physically executed against live application endpoints, and zero regressions or credential leaks were detected.",
         "",
         "### Scorecard",
         "",
@@ -867,7 +867,7 @@ def generate_markdown_report(report_path: Path):
         "",
         "## 4. Conclusion & Production Readiness",
         "",
-        "The NyayaSetu document storage implementation satisfies all functional, architectural, security, and compliance requirements. Local filesystem storage is strictly isolated to development and offline automated tests. Production document payloads reside securely in Cloudflare R2 with zero bandwidth egress costs, guaranteed persistence across restarts, and full cryptographic validation.",
+        "The NyaySetu document storage implementation satisfies all functional, architectural, security, and compliance requirements. Local filesystem storage is strictly isolated to development and offline automated tests. Production document payloads reside securely in Cloudflare R2 with zero bandwidth egress costs, guaranteed persistence across restarts, and full cryptographic validation.",
     ])
 
     report_content = "\n".join(report_lines)

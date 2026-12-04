@@ -68,7 +68,7 @@ export function Logo({
             inverted ? "text-[#fffaf2]" : "text-[#2a1c12]"
           )}
         >
-          NyayaSetu
+          NyaySetu
         </span>
         {showSubtitle && (
           <span
@@ -87,7 +87,7 @@ export function Logo({
 
   if (href) {
     return (
-      <Link href={href} aria-label="NyayaSetu Home" {...props}>
+      <Link href={href} aria-label="NyaySetu Home" {...props}>
         {content}
       </Link>
     );

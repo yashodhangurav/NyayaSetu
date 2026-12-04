@@ -1,12 +1,12 @@
 # AI & RAG Engineering Reference
 
-This document provides the consolidated engineering, ingestion, retrieval, and evaluation reference for NyayaSetu's legal intelligence subsystem. For the high-level product scope and full source catalog, see [`../RAG.md`](../RAG.md).
+This document provides the consolidated engineering, ingestion, retrieval, and evaluation reference for NyaySetu's legal intelligence subsystem. For the high-level product scope and full source catalog, see [`../RAG.md`](../RAG.md).
 
 ---
 
 ## 1. System Architecture & Components
 
-NyayaSetu's AI Legal Assistant couples an asymmetric dual-path retrieval pipeline with grounded LLM response generation:
+NyaySetu's AI Legal Assistant couples an asymmetric dual-path retrieval pipeline with grounded LLM response generation:
 
 | Component | Implementation File | Key Role & Behaviors |
 |---|---|---|
@@ -17,7 +17,7 @@ NyayaSetu's AI Legal Assistant couples an asymmetric dual-path retrieval pipelin
 | **Hybrid Search** | `backend/rag/search/hybrid_search.py` | Reciprocal Rank Fusion ($k=60$) over lexical and vector hits; cross-encoder reranking; confidence gating ($\ge 0.45$). |
 | **Unified Retriever** | `backend/app/modules/legal_assistant/unified_retriever.py` | Single DB-first facade with bundled fallback, temporal validity, authority-aware ranking, RRF, and evidence sufficiency. |
 | **Source Acquisition** | `backend/app/modules/legal_knowledge/{source_registry,fetcher,discovery,sync_service}.py` | Opt-in, robots-aware official-source fetching, SSRF/content limits, bounded discovery, immutable versions, and review queue. |
-| **LLM Provider** | `backend/app/modules/legal_assistant/llm_provider.py` | Groq (`qwen/qwen3.8-27b`) or Gemini (`gemini-2.5-flash`), formatting structured JSON with decision badge, answer, 48-hour steps, and court deadlines. |
+| **LLM Provider** | `backend/app/modules/legal_assistant/llm_provider.py` | Groq or Gemini generates a direct answer and cites the numbered passages that support it. The question determines whether supporting points, steps or deadlines are relevant. |
 | **Citation Validator** | `backend/app/modules/legal_assistant/citation_validator.py` | Checksum grounding, unverified section pruning, lexical claim-support diagnostics, and sanitization. |
 | **Embedding Provider** | `backend/app/modules/legal_assistant/embedding_provider.py` | Gemini/mock providers plus opt-in `sentence-transformers` neural provider with dimension validation; no silent mock fallback in production. |
 | **Observability** | `backend/app/modules/legal_assistant/observability.py` | Admin-only, content-free counters and optional local JSONL event sink. |

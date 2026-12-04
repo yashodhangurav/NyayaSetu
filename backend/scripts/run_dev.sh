@@ -13,5 +13,5 @@ elif [ -d "venv" ]; then
     source venv/bin/activate
 fi
 
-echo "Starting NyayaSetu FastAPI Server on http://localhost:8000 ..."
+echo "Starting NyaySetu FastAPI Server on http://localhost:8000 ..."
 python run.py

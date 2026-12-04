@@ -1,5 +1,5 @@
 /**
- * NyayaSetu Unified Backend API Client
+ * NyaySetu Unified Backend API Client
  *
  * Connects frontend services to the FastAPI backend (/api/v1).
  * Handles authentication headers, JSON/multipart serialization,
@@ -30,31 +30,31 @@ const getBaseUrl = (): string => {
 export const getStoredToken = (): string | null => {
   if (typeof window === "undefined") return null;
   return (
-    localStorage.getItem("nyayasetu_access_token") ||
-    localStorage.getItem("nyayasetu_token") ||
+    localStorage.getItem("nyaysetu_access_token") ||
+    localStorage.getItem("nyaysetu_token") ||
     null
   );
 };
 
 export const setStoredTokens = (accessToken: string, refreshToken?: string): void => {
   if (typeof window === "undefined") return;
-  localStorage.setItem("nyayasetu_access_token", accessToken);
-  localStorage.setItem("nyayasetu_token", accessToken);
+  localStorage.setItem("nyaysetu_access_token", accessToken);
+  localStorage.setItem("nyaysetu_token", accessToken);
   if (refreshToken) {
-    localStorage.setItem("nyayasetu_refresh_token", refreshToken);
+    localStorage.setItem("nyaysetu_refresh_token", refreshToken);
   }
   if (typeof document !== "undefined") {
-    document.cookie = `nyayasetu_token=${accessToken}; path=/; max-age=86400; SameSite=Lax`;
+    document.cookie = `nyaysetu_token=${accessToken}; path=/; max-age=86400; SameSite=Lax`;
   }
 };
 
 export const clearStoredTokens = (): void => {
   if (typeof window === "undefined") return;
-  localStorage.removeItem("nyayasetu_access_token");
-  localStorage.removeItem("nyayasetu_refresh_token");
-  localStorage.removeItem("nyayasetu_token");
+  localStorage.removeItem("nyaysetu_access_token");
+  localStorage.removeItem("nyaysetu_refresh_token");
+  localStorage.removeItem("nyaysetu_token");
   if (typeof document !== "undefined") {
-    document.cookie = "nyayasetu_token=; path=/; max-age=0; SameSite=Lax";
+    document.cookie = "nyaysetu_token=; path=/; max-age=0; SameSite=Lax";
   }
 };
 

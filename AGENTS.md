@@ -1,4 +1,4 @@
-# AGENTS.md — NyayaSetu Repository Guide
+# AGENTS.md — NyaySetu Repository Guide
 
 This file is the single source of truth and entry point for any developer or AI coding agent working in this repository.
 Read it completely before inspecting or modifying code.
@@ -7,7 +7,7 @@ Read it completely before inspecting or modifying code.
 
 ## 1. Project Overview & Architecture
 
-NyayaSetu (न्यायसेतु) is an India-focused legal technology platform designed to bridge citizens and verified advocates, established in 2026. The platform comprises two independent applications:
+NyaySetu (न्यायसेतु) is an India-focused legal technology platform designed to bridge citizens and verified advocates, established in 2026. The platform comprises two independent applications:
 
 * **`frontend/`** — Next.js 16 (App Router), React 19, TypeScript, and Tailwind CSS 4 client application featuring an editorial design language, public legal information directories, citizen matter intake, case tracking dockets, evidence vault, and advocate discovery.
 * **`backend/`** — Python 3.12 + FastAPI 0.115 Modular Monolith API with SQLAlchemy 2.0 (Asyncio) over PostgreSQL 16 (powered by PostGIS geospatial indexing and pgvector semantic embeddings). It manages authentication, advocate credentials, case dossiers, deterministic triage, limitation deadlines, secure document vault, and grounded statutory RAG assistance.
@@ -20,7 +20,7 @@ NyayaSetu (न्यायसेतु) is an India-focused legal technology pla
 ## 2. Repository Map
 
 ```text
-NyayaSetu/
+NyaySetu/
 ├── frontend/                   Next.js 16 client application
 │   ├── src/app/                App Router routes & layouts
 │   ├── src/components/         Editorial UI primitives, layout, 3D Canvas
@@ -59,7 +59,7 @@ There is **no root package manager workspace**. Run frontend commands from `fron
 * **Framework:** FastAPI 0.115 + Pydantic v2
 * **ORM:** SQLAlchemy 2.0 (Asyncio)
 * **Driver:** Psycopg 3 (`psycopg[binary]>=3.2.0`) for PostgreSQL; `aiosqlite` for the SQLite development default
-* **Database:** PostgreSQL 16 with PostGIS (`geoalchemy2`) and pgvector (`pgvector.sqlalchemy`) in production; local development defaults to SQLite (`sqlite+aiosqlite:///./nyayasetu.db`, schema auto-created on startup)
+* **Database:** PostgreSQL 16 with PostGIS (`geoalchemy2`) and pgvector (`pgvector.sqlalchemy`) in production; local development defaults to SQLite (`sqlite+aiosqlite:///./nyaysetu.db`, schema auto-created on startup)
 * **Migrations:** Alembic (PostgreSQL only)
 * **Password Hashing:** Argon2id (`argon2-cffi`)
 * **Tokens:** PyJWT (HS256) with database-tracked refresh rotation
@@ -229,7 +229,7 @@ npm run start
    * Advocate directory matching must remain transparent, objective, and merit-based (scoring by practice fit, court proximity, language, and verified bar roll). Never introduce paid priority placements.
 2. **Statutory Legal Disclaimer:**
    * Never weaken or remove the mandatory disclosure:
-     *"NyayaSetu provides an AI-assisted preliminary legal assessment and advocate-discovery platform. It is not a law firm and does not provide legal advice. Submitting an intake does not create an advocate-client relationship."*
+     *"NyaySetu provides an AI-assisted preliminary legal assessment and advocate-discovery platform. It is not a law firm and does not provide legal advice. Submitting an intake does not create an advocate-client relationship."*
 3. **Limitation Act, 1963 Disclaimers:**
    * Statutory limitation calculations must indicate their statutory basis (e.g., Section 138 NI Act 30-day notice, Consumer Protection Act 2-year filing) and state that they require review by an empanelled advocate.
 4. **Digital Personal Data Protection Act, 2023 (DPDP):**

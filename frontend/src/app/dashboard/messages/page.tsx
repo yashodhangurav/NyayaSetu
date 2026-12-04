@@ -495,7 +495,7 @@ export default function MessagesPage() {
         open={!!safetyOpen}
         onClose={() => setSafetyOpen(null)}
         title={safetyOpen === "block" ? "Bar Counsel Communications" : "File Compliance Notice"}
-        description="NyayaSetu grievance desk inspects all procedural irregularities. Blocking immediately severs inbound dispatches."
+        description="NyaySetu grievance desk inspects all procedural irregularities. Blocking immediately severs inbound dispatches."
         footer={
           <>
             <Button variant="secondary" onClick={() => setSafetyOpen(null)}>

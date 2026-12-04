@@ -160,7 +160,7 @@ class LegalAskResponse(BaseModel):
     follow_up_suggestions: List[str] = Field(default_factory=list, description="Up to 3 recommended follow-up questions")
     disclaimer: str = Field(
         default=(
-            "NyayaSetu AI Legal Assistant provides informational guidance derived strictly from official Indian Bare Acts "
+            "NyaySetu AI Legal Assistant provides informational guidance derived strictly from official Indian Bare Acts "
             "and published judicial precedents. This information does not constitute formal legal advice or create an "
             "advocate-client relationship. Litigants should consult an empanelled, verified advocate for matter-specific representation."
         ),

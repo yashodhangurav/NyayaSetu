@@ -1,4 +1,4 @@
-# NyayaSetu — Comprehensive Trilingual Legal Glossary (1,500+ Terms)
+# NyaySetu — Comprehensive Trilingual Legal Glossary (1,500+ Terms)
 
 **Languages:** English, Kannada (ಕನ್ನಡ), Hindi (हिन्दी), Hinglish, Kanglish
 **Total Verified Legal Entries:** 1538

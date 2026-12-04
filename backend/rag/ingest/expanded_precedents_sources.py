@@ -1,4 +1,4 @@
-"""Synthesized Landmark Judicial Precedent Chunks for NyayaSetu RAG.
+"""Synthesized Landmark Judicial Precedent Chunks for NyaySetu RAG.
 Covers leading Supreme Court rulings across all major practice areas.
 """
 

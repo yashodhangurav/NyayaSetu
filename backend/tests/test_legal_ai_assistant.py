@@ -1,8 +1,10 @@
 """Comprehensive test suite for Legal AI Assistant (RAG) and Admin Ingestion."""
 
+from json import dumps
+
 import pytest
 from httpx import AsyncClient, Request, Response
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.security import hash_password
@@ -10,7 +12,36 @@ from app.modules.admin.models import AuditLog
 from app.modules.legal_assistant.citation_validator import CitationValidator
 from app.modules.legal_assistant.llm_provider import GroqLLMProvider
 from app.modules.legal_knowledge.ingestion import LegalIngestionService
+from app.modules.legal_knowledge.models import LegalSource
 from app.modules.users.models import User
+
+
+@pytest.fixture
+def groq_completion(monkeypatch):
+    """Serve queued model replies at the HTTP boundary and capture their actual prompts."""
+    provider = GroqLLMProvider(api_key="test-key")
+    monkeypatch.setattr("app.modules.legal_assistant.service.get_llm_provider", lambda: provider)
+    prompts = []
+    replies = []
+
+    def complete(url, *, headers, json, timeout):
+        prompts.append(json["messages"])
+        assert replies, "A generation request was made without supporting evidence"
+        return Response(200, request=Request("POST", url), json={
+            "choices": [{"finish_reason": "stop", "message": {"content": dumps(replies.pop(0))}}],
+            "usage": {"completion_tokens": 50},
+        })
+
+    monkeypatch.setattr("app.modules.legal_assistant.llm_provider.httpx.post", complete)
+
+    def queue(answer, **fields):
+        replies.append({
+            "answer": answer, "cited_source_numbers": [1], "legal_points": [], "next_steps": [],
+            "decision_badge": "Self-help first", "confidence_level": "HIGH", **fields,
+        })
+        return prompts
+
+    return queue
 
 
 async def create_user_and_token(
@@ -42,7 +73,7 @@ async def create_user_and_token(
 
 
 @pytest.mark.asyncio
-async def test_legal_ask_cheque_bounce_retrieval(async_client: AsyncClient, db_session: AsyncSession):
+async def test_legal_ask_cheque_bounce_retrieval(async_client: AsyncClient, db_session: AsyncSession, groq_completion):
     """Verify inquiry regarding cheque bounce retrieves Section 138 NI Act with verified citation and next steps."""
     # Ensure corpus seeded
     await LegalIngestionService.seed_curated_corpus(db_session)
@@ -53,6 +84,10 @@ async def test_legal_ask_cheque_bounce_retrieval(async_client: AsyncClient, db_s
         "max_sources": 3,
     }
 
+    prompts = groq_completion(
+        "Section 138 of the Negotiable Instruments Act addresses cheque dishonour.",
+        next_steps=["Check the statutory notice period of 30 days."],
+    )
     res = await async_client.post("/api/v1/legal/ask", json=payload)
     assert res.status_code == 200
     data = res.json()
@@ -63,6 +98,9 @@ async def test_legal_ask_cheque_bounce_retrieval(async_client: AsyncClient, db_s
     assert "Section 138" in data["answer"]
     assert "Negotiable Instruments Act" in data["answer"]
     assert data["retrieved_chunks_count"] >= 1
+    assert data["retrieval_source"] == "DATABASE"
+    assert payload["query"] in prompts[0][1]["content"]
+    assert "insufficiency" in prompts[0][1]["content"].lower()
 
     # Verify Citations
     citations = data["citations"]
@@ -87,8 +125,24 @@ async def test_legal_ask_cheque_bounce_retrieval(async_client: AsyncClient, db_s
 
 
 @pytest.mark.asyncio
-async def test_legal_ask_insufficient_sources_returns_safe_fallback(async_client: AsyncClient):
-    """Ensure out-of-scope inquiry returns safe fallback without hallucinating or making speculative assertions."""
+async def test_chat_excludes_pending_sources_from_evidence(async_client, db_session, groq_completion):
+    await LegalIngestionService.seed_curated_corpus(db_session)
+    await db_session.execute(update(LegalSource).values(verification_status="PENDING_VERIFICATION"))
+    await db_session.commit()
+
+    groq_completion("Section 138 concerns cheque dishonour.")
+    response = await async_client.post(
+        "/api/v1/legal/ask", json={"query": "What is cheque dishonour under Section 138?"}
+    )
+    assert response.status_code == 200
+    result = response.json()
+    assert result["retrieval_source"] == "BUNDLED_CORPUS"
+    assert result["citations"] and result["citations"][0]["is_verified_in_corpus"]
+
+
+@pytest.mark.asyncio
+async def test_legal_ask_insufficient_sources_abstains(async_client: AsyncClient, groq_completion):
+    """An unsupported question must not receive a statutory answer or invented next steps."""
     payload = {
         "query": "What is the maritime salvage protocol for an extraterrestrial spacecraft in international waters under Neptune Treaty?",
         "preferred_language": "en",
@@ -100,11 +154,11 @@ async def test_legal_ask_insufficient_sources_returns_safe_fallback(async_client
 
     assert data["sources_found"] is False
     assert len(data["citations"]) == 0
-    assert "No verified legal sources found" in data["answer"]
-    assert "before I can explain which rule applies" in data["answer"]
+    assert data["generation_status"] == "insufficient_evidence"
+    assert data["answer"] and data["evidence_sufficient"] is False
     assert data["confidence_level"] == "LOW"
-    assert data["facts_to_confirm"] and not data["legal_points"]
-    assert any("Consult an empanelled advocate" in step for step in data["suggested_next_steps"])
+    assert not data["legal_points"]
+    assert not data["deadline"]
 
 
 @pytest.mark.asyncio
@@ -153,12 +207,36 @@ async def test_citation_validator_prunes_hallucinations():
     assert "420" in unverified_text
 
 
+def test_section_thirteen_does_not_match_section_138():
+    _, unsupported = CitationValidator.validate_and_filter_citations(
+        answer_text="Section 13 governs this question.",
+        claimed_references=[],
+        retrieved_chunks=[{"section_number": "Section 138", "source_title": "Negotiable Instruments Act"}],
+    )
+    assert any("Section 13 " in item for item in unsupported)
+
+
+def test_citation_must_match_title_and_section_on_the_same_passage():
+    verified, unsupported = CitationValidator.validate_and_filter_citations(
+        answer_text="",
+        claimed_references=[{"source_title": "Act A", "section_or_paragraph": "Section 12"}],
+        retrieved_chunks=[
+            {"source_title": "Act A", "section_number": "Section 14"},
+            {"source_title": "Act B", "section_number": "Section 12"},
+        ],
+    )
+    assert not verified
+    assert any("Act A" in item and "Section 12" in item for item in unsupported)
+
+
 @pytest.mark.asyncio
-async def test_language_detection_and_multi_language_support(async_client: AsyncClient, db_session: AsyncSession):
+async def test_language_detection_and_multi_language_support(async_client: AsyncClient, db_session: AsyncSession, groq_completion):
     """Verify Hindi and Kannada queries are detected and answered with correct language metadata."""
     await LegalIngestionService.seed_curated_corpus(db_session)
 
     # 1. Hindi Query in Devanagari Script
+    hindi_answer = "यह प्रावधान चेक के अनादरण से संबंधित है।"
+    prompts = groq_completion(hindi_answer)
     hindi_res = await async_client.post(
         "/api/v1/legal/ask",
         json={"query": "चेक बाउंस होने पर क्या कानूनी प्रक्रिया है?"},
@@ -166,9 +244,12 @@ async def test_language_detection_and_multi_language_support(async_client: Async
     assert hindi_res.status_code == 200
     hindi_data = hindi_res.json()
     assert hindi_data["detected_language"] == "hi"
-    assert "हिंदी" in hindi_data["answer"]
+    assert hindi_data["answer"] == hindi_answer
+    assert "Hindi" in prompts[0][0]["content"]
 
     # 2. Kannada Query in Kannada Script
+    kannada_answer = "ಗ್ರಾಹಕರ ದೂರು ಸಲ್ಲಿಸಲು ಈ ಪ್ರಕ್ರಿಯೆ ಅನ್ವಯಿಸುತ್ತದೆ."
+    groq_completion(kannada_answer)
     kannada_res = await async_client.post(
         "/api/v1/legal/ask",
         json={"query": "ಗ್ರಾಹಕರ ರಕ್ಷಣಾ ಕಾಯ್ದೆಯಡಿ ದೂರು ದಾಖಲಿಸುವುದು ಹೇಗೆ?"},
@@ -176,7 +257,8 @@ async def test_language_detection_and_multi_language_support(async_client: Async
     assert kannada_res.status_code == 200
     kannada_data = kannada_res.json()
     assert kannada_data["detected_language"] == "kn"
-    assert "ಕನ್ನಡ" in kannada_data["answer"]
+    assert kannada_data["answer"] == kannada_answer
+    assert "Kannada" in prompts[1][0]["content"]
 
 
 @pytest.mark.asyncio
@@ -186,7 +268,7 @@ async def test_admin_source_ingestion_workflow(async_client: AsyncClient, db_ses
         async_client,
         db_session,
         role="ADMIN",
-        email="superadmin.rag@nyayasetu.in",
+        email="superadmin.rag@nyaysetu.in",
     )
 
     # 1. Admin creates new legal source
@@ -263,10 +345,11 @@ async def test_admin_ingestion_access_control(async_client: AsyncClient, db_sess
 
 
 @pytest.mark.asyncio
-async def test_audit_log_recorded_for_legal_ai_queries(async_client: AsyncClient, db_session: AsyncSession):
+async def test_audit_log_recorded_for_legal_ai_queries(async_client: AsyncClient, db_session: AsyncSession, groq_completion):
     """Verify that asking a legal question creates an immutable audit trail entry."""
     await LegalIngestionService.seed_curated_corpus(db_session)
 
+    groq_completion("The retrieved passage concerns bail for an undertrial prisoner.")
     res = await async_client.post(
         "/api/v1/legal/ask",
         json={"query": "What are the rights of an undertrial prisoner regarding bail?"},
@@ -286,35 +369,24 @@ async def test_audit_log_recorded_for_legal_ai_queries(async_client: AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_groq_receives_bundled_statute_and_returns_its_citation(async_client, monkeypatch):
-    monkeypatch.setattr(
-        "app.modules.legal_assistant.service.get_llm_provider",
-        lambda: GroqLLMProvider(api_key="test-key"),
+async def test_groq_receives_bundled_statute_and_returns_its_citation(async_client, groq_completion):
+    prompts = groq_completion(
+        "Section 138 concerns cheque dishonour.",
+        legal_points=[{"explanation": "Check the bank return memo.", "source_number": 1}],
+        documents_to_gather=["Bank return memo"],
+        facts_to_confirm=["When did you receive the memo?"],
+        decision_badge="ADVOCATE_ADVISED",
     )
-
-    def complete(url, *, headers, json, timeout):
-        prompt = json["messages"][1]["content"]
-        assert "Section 138" in prompt
-        assert "dishonour" in prompt.lower() and len(prompt) > 300
-        return Response(
-            200,
-            request=Request("POST", url),
-            json={"choices": [{"finish_reason": "stop", "message": {"content": (
-                '{"answer":"Section 138 concerns cheque dishonour.",'
-                '"legal_points":[{"explanation":"Check the bank return memo.","source_number":1}],'
-                '"documents_to_gather":["Bank return memo"],"facts_to_confirm":["When did you receive the memo?"],'
-                '"decision_badge":"ADVOCATE_ADVISED","next_steps":[],'
-                '"cited_source_numbers":[1],"confidence_level":"HIGH","follow_ups":[]}'
-            )}}]},
-        )
-
-    monkeypatch.setattr("app.modules.legal_assistant.llm_provider.httpx.post", complete)
     response = await async_client.post(
         "/api/v1/legal/ask", json={"query": "What is cheque bounce under Section 138?"}
     )
     assert response.status_code == 200
+    prompt = prompts[0][1]["content"]
+    assert "Section 138" in prompt
+    assert "dishonour" in prompt.lower() and len(prompt) > 300
     result = response.json()
-    assert result["answer"].startswith("Section 138 concerns cheque dishonour.")
+    assert result["answer"] == "Section 138 concerns cheque dishonour."
+    assert result["follow_up_suggestions"] == []
     assert result["decision_badge"] == "Advocate advised"
     assert result["legal_points"][0]["source_checksum"] == result["citations"][0]["content_checksum"]
     assert result["documents_to_gather"] == ["Bank return memo"]
@@ -322,6 +394,61 @@ async def test_groq_receives_bundled_statute_and_returns_its_citation(async_clie
     assert len(result["citations"]) == 1
     assert "Section 138" in result["citations"][0]["section_or_paragraph"]
     assert result["citations"][0]["relevant_text"]
+
+
+@pytest.mark.asyncio
+async def test_number_only_request_keeps_citations_and_omits_extra_sections(async_client, groq_completion):
+    groq_completion(
+        "15",
+        legal_points=[{"explanation": "The drawer has fifteen days to pay.", "source_number": 1}],
+        next_steps=["Check when you received the notice."],
+        follow_ups=["Would you like to know about written notices?"],
+    )
+    response = await async_client.post("/api/v1/legal/ask", json={
+        "query": "Under Section 138, how long does the drawer have to pay? Give the number of days only.",
+    })
+    result = response.json()
+    assert result["answer"] == "15" and result["citations"]
+    assert not result["legal_points"] and not result["suggested_next_steps"] and not result["follow_up_suggestions"]
+
+
+@pytest.mark.asyncio
+async def test_same_legal_question_generates_each_time(async_client, groq_completion):
+    question = "What does section 138 of the Negotiable Instruments Act cover? Give only a definition."
+    for answer in ("This section concerns dishonoured cheques.", "It covers cheque dishonour."):
+        prompts = groq_completion(answer)
+        response = await async_client.post("/api/v1/legal/ask", json={"query": question})
+        assert response.status_code == 200
+        result = response.json()
+        assert result["answer"] == answer
+        assert result["citations"] and result["citations"][0]["is_verified_in_corpus"]
+        assert result["suggested_next_steps"] == []
+        assert result["follow_up_suggestions"] == []
+        assert result["documents_to_gather"] == []
+        assert result["deadline"] is None
+
+    assert len(prompts) == 2
+    for _, citizen in prompts:
+        assert question in citizen["content"]
+        assert "dishonour" in citizen["content"].lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("claimed_sources", [[55], [1, 55]])
+async def test_unrecognised_source_cannot_authorise_answer(async_client, groq_completion, claimed_sources):
+    unsupported = "The cheque is automatically void."
+    groq_completion(
+        unsupported,
+        legal_points=[{"explanation": unsupported, "source_number": 55}],
+        cited_source_numbers=claimed_sources,
+    )
+    response = await async_client.post("/api/v1/legal/ask", json={"query": "What is cheque bounce under Section 138?"})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["retrieved_chunks_count"] > 0
+    assert result["generation_status"] in {"insufficient_evidence", "generation_error"}
+    assert unsupported not in result["answer"]
+    assert result["legal_points"] == [] and result["citations"] == []
 
 
 @pytest.mark.asyncio

@@ -11,7 +11,7 @@ from rag.search.reranker import LegalReranker
 
 
 class LegalHybridSearchEngine:
-    """Production Hybrid Search Engine for NyayaSetu RAG."""
+    """Production Hybrid Search Engine for NyaySetu RAG."""
 
     # Calibrated confidence threshold to admit grounded statutory matches
     CONFIDENCE_THRESHOLD = 0.38

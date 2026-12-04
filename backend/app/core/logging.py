@@ -64,4 +64,4 @@ def setup_logging() -> None:
     logging.getLogger("asyncio").setLevel(logging.WARNING)
 
 
-logger = logging.getLogger("nyayasetu")
+logger = logging.getLogger("nyaysetu")

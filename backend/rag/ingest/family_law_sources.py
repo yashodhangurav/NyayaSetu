@@ -1,4 +1,4 @@
-"""Family Law & Personal Law Chunk Collection for NyayaSetu Canonical Corpus.
+"""Family Law & Personal Law Chunk Collection for NyaySetu Canonical Corpus.
 Covers Hindu, Muslim, Christian, Parsi, Special Marriage, Domestic Violence,
 Adoption, Guardianship, Surrogacy, and Karnataka Conversion Laws.
 """

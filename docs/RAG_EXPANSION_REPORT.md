@@ -1,14 +1,14 @@
-# NyayaSetu — Comprehensive Indian Legal RAG Expansion Report
+# NyaySetu — Comprehensive Indian Legal RAG Expansion Report
 
 **Date:** 2026-11-25  
-**System:** NyayaSetu AI Legal Advisor (Hybrid RAG Engine)  
+**System:** NyaySetu AI Legal Advisor (Hybrid RAG Engine)  
 **Status:** Expansion Complete & Verified  
 
 ---
 
 ## 1. Executive Summary & Core Metrics
 
-The NyayaSetu legal knowledge base and retrieval architecture have been expanded into a nationwide Indian legal information assistant with deep Karnataka land and municipal governance coverage.
+The NyaySetu legal knowledge base and retrieval architecture have been expanded into a nationwide Indian legal information assistant with deep Karnataka land and municipal governance coverage.
 
 ### Key Metrics Summary
 | Dimension | Pre-Audit Baseline | Post-Expansion | Delta / Growth |
@@ -45,7 +45,7 @@ All anomalies identified during the audit of the initial 105 sources were remedi
    * *Anomaly:* Treated as fully active in notes.
    * *Resolution:* Classified as `PARTIALLY_COMMENCED` (Section 1 commenced for rule-making, substantive compliance phased).
 6. **Internal Knowledge References:**
-   * *Anomaly:* Referenced non-existent external URLs `https://nyayasetu.in/internal/...`.
+   * *Anomaly:* Referenced non-existent external URLs `https://nyaysetu.in/internal/...`.
    * *Resolution:* Anchored to internal repository artifacts (`file://backend/rag/ingest/concordance_table.py` and `file://docs/MULTILINGUAL_GLOSSARY.json`).
 
 ---

@@ -368,7 +368,7 @@ async def test_appointment_advocate_accept_reject_lifecycle(
     confirm_res = await async_client.patch(
         f"/api/v1/appointments/{appt_id}/status",
         headers={"Authorization": f"Bearer {adv_token}"},
-        json={"status": "CONFIRMED", "meeting_link": "https://meet.nyayasetu.gov.in/chamber-7766"},
+        json={"status": "CONFIRMED", "meeting_link": "https://meet.nyaysetu.gov.in/chamber-7766"},
     )
     assert confirm_res.status_code == 200
     assert confirm_res.json()["status"] == "CONFIRMED"

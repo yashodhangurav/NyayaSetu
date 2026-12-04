@@ -1,4 +1,4 @@
-"""Comprehensive 1,500+ Multilingual Indian Legal Glossary Generator for NyayaSetu.
+"""Comprehensive 1,500+ Multilingual Indian Legal Glossary Generator for NyaySetu.
 
 Covers 10 practice areas:
 1. Land Records & Karnataka Property Terminology (RTC, Pahani, Khata, Phodi, Durasti, Mutation, etc.)
@@ -212,7 +212,7 @@ def build_and_save_glossary(
 
     # 2. Save Markdown
     with open(md_path, "w", encoding="utf-8") as f:
-        f.write("# NyayaSetu — Comprehensive Trilingual Legal Glossary\n\n")
+        f.write("# NyaySetu — Comprehensive Trilingual Legal Glossary\n\n")
         f.write("**Languages Supported:** English, Kannada (ಕನ್ನಡ), Hindi (हिन्दी), Hinglish, Kanglish\n")
         f.write(f"**Total Verified Legal Terms & Mappings:** {len(glossary)}\n")
         f.write("**Statutory Baseline:** All-India Central Enactments & Karnataka State Revenue / Land Laws\n\n")

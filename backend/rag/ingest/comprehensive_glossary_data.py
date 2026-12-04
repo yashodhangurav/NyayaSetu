@@ -514,7 +514,7 @@ def save_expanded_glossary(
         json.dump(glossary, f, indent=2, ensure_ascii=False)
 
     with open(md_path, "w", encoding="utf-8") as f:
-        f.write("# NyayaSetu — Comprehensive Trilingual Legal Glossary (1,500+ Terms)\n\n")
+        f.write("# NyaySetu — Comprehensive Trilingual Legal Glossary (1,500+ Terms)\n\n")
         f.write("**Languages:** English, Kannada (ಕನ್ನಡ), Hindi (हिन्दी), Hinglish, Kanglish\n")
         f.write(f"**Total Verified Legal Entries:** {len(glossary)}\n")
         f.write("**Status:** Fully Verified & Indexed\n\n")

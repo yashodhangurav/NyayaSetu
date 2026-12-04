@@ -42,7 +42,7 @@ async def test_successful_advocate_registration(async_client: AsyncClient):
     payload = {
         "account_type": "ADVOCATE",
         "full_name": "Adv. Rajeshwari Sen",
-        "email": "r.sen@nyayasetu.in",
+        "email": "r.sen@nyaysetu.in",
         "phone": "+919811223344",
         "password": "LegalPassword2026",
         "bar_council_id": "D/1234/2006",
@@ -58,7 +58,7 @@ async def test_successful_advocate_registration(async_client: AsyncClient):
 
     data = response.json()
     assert data["full_name"] == "Adv. Rajeshwari Sen"
-    assert data["email"] == "r.sen@nyayasetu.in"
+    assert data["email"] == "r.sen@nyaysetu.in"
     assert data["role"] == "ADVOCATE"
 
 

@@ -2,7 +2,7 @@
 
 ## Local development (SQLite default)
 
-`backend/.env.example` ships with `DATABASE_URL=sqlite+aiosqlite:///./nyayasetu.db`. The API creates `backend/nyayasetu.db` and all tables from ORM metadata on startup (see `initialize_database` in [database.py](../backend/app/core/database.py)), so no database server or migration step is required for local development. Relative SQLite paths are anchored to the `backend/` directory regardless of where the server is launched.
+`backend/.env.example` ships with `DATABASE_URL=sqlite+aiosqlite:///./nyaysetu.db`. The API creates `backend/nyaysetu.db` and all tables from ORM metadata on startup (see `initialize_database` in [database.py](../backend/app/core/database.py)), so no database server or migration step is required for local development. Relative SQLite paths are anchored to the `backend/` directory regardless of where the server is launched.
 
 PostgreSQL is still the production database. To switch back, set `DATABASE_URL`/`DATABASE_URL_SYNC` to `postgresql+psycopg://…` and run `alembic upgrade head`; the SQLite `create_all` path is skipped automatically.
 

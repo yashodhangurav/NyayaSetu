@@ -1,4 +1,4 @@
-# NyayaSetu — Judicial Precedent Catalog (14-Point Schema)
+# NyaySetu — Judicial Precedent Catalog (14-Point Schema)
 
 **Specification Reference:** Section 20 (Landmark Indian Precedents)
 **Total Verified Precedents:** 10

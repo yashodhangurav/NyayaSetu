@@ -239,7 +239,7 @@ class LegalRetrievalEngine:
         )
 
         # 4. Verification Gate Filter: Only verified sources
-        stmt = stmt.where(LegalSource.verification_status != "REJECTED")
+        stmt = stmt.where(LegalSource.verification_status == "VERIFIED")
 
         # 5. Territorial Jurisdiction Filter
         if jurisdiction and jurisdiction.strip():
