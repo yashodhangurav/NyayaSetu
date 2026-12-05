@@ -14,6 +14,7 @@ class LegalAskRequest(BaseModel):
     jurisdiction: Optional[str] = Field(None, description="Optional jurisdiction filter (e.g., Union of India, Maharashtra, Delhi)")
     preferred_language: str = Field("en", description="Target language code: 'en' (English), 'hi' (Hindi), 'kn' (Kannada)")
     max_sources: int = Field(5, ge=1, le=10, description="Maximum number of supporting legal chunks to retrieve")
+    previous_source: Optional[str] = Field(None, max_length=240, description="Previous citation label for a referential follow-up")
     conversation_id: Optional[str] = Field(None, description="Optional persistent conversation identifier for stateful sessions")
     case_id: Optional[str] = Field(None, description="Optional linked LegalCase UUID")
     assessment_answers: Optional[Dict[str, Any]] = Field(None, description="Answers to previously issued assessment questions")
@@ -137,6 +138,8 @@ class DeadlineInfo(BaseModel):
 class LegalPoint(BaseModel):
     explanation: str
     source_checksum: str
+    heading: Optional[str] = None
+    source_quote: Optional[str] = None
 
 
 class LegalAskResponse(BaseModel):
@@ -149,6 +152,7 @@ class LegalAskResponse(BaseModel):
     decision_badge: str = Field("Self-help first", description="'Self-help first' | 'Advocate advised' | 'Time-sensitive' | 'Urgent'")
     sources_found: bool = Field(..., description="Whether supporting statutory provisions were located in the curated corpus")
     citations: List[CitationItem] = Field(default_factory=list, description="Verified citations corresponding to the answer")
+    answer_source_checksums: List[str] = Field(default_factory=list, description="Passages cited for the direct answer")
     unverified_citations_detected: List[str] = Field(default_factory=list, description="Citations pruned due to lack of corpus backing")
     legal_points: List[LegalPoint] = Field(default_factory=list)
     documents_to_gather: List[str] = Field(default_factory=list)

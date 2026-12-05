@@ -277,6 +277,31 @@ def test_context_is_bounded_to_configured_limit(monkeypatch):
     assert "checksum-2" not in user_prompt
 
 
+def test_groq_extracts_selected_sentence_and_recovers_from_truncation(monkeypatch):
+    provider = _configure_provider(monkeypatch, GROQ_OUTPUT_TOKEN_BUDGET_PER_MINUTE=5000)
+    chunk = {**_chunk(), "chunk_text": "A complaint may be made in writing. A notice must identify the drawer."}
+    requests = []
+
+    def complete(url, *, headers, json, timeout):
+        requests.append(json)
+        result = _success_payload()
+        choice = result["choices"][0]
+        if len(requests) == 1:
+            choice["finish_reason"] = "length"
+        else:
+            choice["message"]["content"] = dumps({
+                "answer": "The notice identifies the drawer.", "decision_badge": "Self-help first",
+                "legal_points": [{"explanation": "Identify the drawer.", "source_number": 1, "excerpt_number": 2}],
+                "cited_source_numbers": [1], "next_steps": [],
+            })
+        return _response(200, result)
+
+    monkeypatch.setattr(llm_provider.httpx, "post", complete)
+    result = provider.generate_legal_answer("What must a notice contain?", [chunk])
+    assert len(requests) == 2 and requests[0]["messages"] != requests[1]["messages"]
+    assert "A notice must identify the drawer." == result["legal_points"][0]["source_quote"]
+
+
 def test_conversation_context_is_bounded_and_excludes_identifiers(monkeypatch):
     provider = _configure_provider(monkeypatch)
     captured: dict = {}

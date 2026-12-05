@@ -2,6 +2,7 @@
 
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { PlusCircle, Sparkles } from "lucide-react";
+import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { useDashboardUI } from "@/lib/dashboard-ui-context";
 import { Button } from "@/components/dashboard/ui";
@@ -13,7 +14,6 @@ import {
 import { explainDocument, runOcr } from "@/services/dashboard/documents";
 import { getAssistantFailure } from "@/services/dashboard/chat-error-handling";
 import { EmptyState } from "./components/EmptyState";
-import { ThinkingState } from "./components/ThinkingState";
 import { AssistantAnswerCard } from "./components/AssistantAnswerCard";
 import { ChatComposer } from "./components/ChatComposer";
 import { ScanExplainResultCard } from "./components/ScanExplainResultCard";
@@ -34,6 +34,7 @@ export default function ChatPage() {
     query: string;
     message: string;
     retryable: boolean;
+    offerAdvocateSearch?: boolean;
   } | null>(null);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const [activeScanResult, setActiveScanResult] = useState<ScanExplainResult | null>(null);
@@ -88,10 +89,13 @@ export default function ChatPage() {
     setIsThinking(true);
 
     try {
+      const previous = turns.findLast((turn) => turn.role === "assistant")?.assistantAnswer;
+      const source = previous?.answerSources[0];
       const answer = await getAssistantAnswer(
         query,
         language,
         AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]),
+        { previousSource: source && `${source.act}, ${source.section}`.slice(0, 240) },
       );
       if (activeRequest.current === request) {
         setTurns((prev) => [...prev, { id: answer.id, role: "assistant", assistantAnswer: answer }]);
@@ -103,6 +107,7 @@ export default function ChatPage() {
           query,
           message: failure?.message ?? "The assistant couldn't respond. Please retry.",
           retryable: failure?.retryable ?? true,
+          offerAdvocateSearch: failure?.offerAdvocateSearch,
         });
       }
     } finally {
@@ -194,15 +199,6 @@ export default function ChatPage() {
     });
   };
 
-  // Request Consultation
-  const handleRequestConsultation = (advocateName: string) => {
-    pushNotification({
-      title: `Consultation Dispatched: ${advocateName}`,
-      body: "Preliminary matter profile transmitted for docket review.",
-      href: "/dashboard/bookings",
-    });
-  };
-
   return (
     <div className="relative mx-auto flex h-full min-h-0 w-full max-w-[52rem] flex-col px-1 sm:px-4 animate-fade">
       {/* Toast Notification Container */}
@@ -270,7 +266,6 @@ export default function ChatPage() {
                   <AssistantAnswerCard
                     answer={turn.assistantAnswer}
                     onSaveToCases={handleSaveToCases}
-                    onRequestConsultation={handleRequestConsultation}
                     onFollowUpClick={(prompt) => void handleSend(prompt)}
                     onShowToast={(msg) => showToast(msg)}
                   />
@@ -278,16 +273,19 @@ export default function ChatPage() {
               );
             })}
 
-            {/* Cycling Thinking State while awaiting response */}
             {isThinking && (
-              <div className="animate-in-up">
-                <ThinkingState />
+              <div role="status" className="flex h-8 items-center gap-1.5 px-2">
+                <span className="sr-only">Waiting for a reply</span>
+                {[0, 1, 2].map((dot) => <span key={dot} className="typing-dot motion-reduce:animate-none" aria-hidden="true" />)}
               </div>
             )}
 
             {failedSend && (
               <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border border-[#e2d5c1] bg-[#fffaf2] p-3 text-sm">
                 <p>{failedSend.message}</p>
+                {failedSend.offerAdvocateSearch && (
+                  <Link href="/dashboard/advocates" className="border border-[#9a6a35] px-3 py-2">Search for an advocate</Link>
+                )}
                 {failedSend.retryable && (
                   <Button size="sm" variant="secondary" onClick={() => void handleSend(failedSend.query, true)}>
                     Retry

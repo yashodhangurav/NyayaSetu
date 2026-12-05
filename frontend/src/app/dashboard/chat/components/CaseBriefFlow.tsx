@@ -1,14 +1,15 @@
 "use client";
 
 import React, { useState } from "react";
-import { FileText, ArrowRight, Check, X, Shield, BookmarkCheck, Share2 } from "lucide-react";
+import Link from "next/link";
+import { dh } from "@/lib/dashboard-utils";
+import { FileText, ArrowRight, X, BookmarkCheck, Scale } from "lucide-react";
 import { Button } from "@/components/dashboard/ui";
 import type { CaseBriefData } from "@/services/dashboard/chat-assistant";
 
 interface CaseBriefFlowProps {
   onClose: () => void;
   onSaveToCases: (brief: CaseBriefData) => void;
-  onShareWithAdvocate: (brief: CaseBriefData) => void;
 }
 
 const QUESTIONS = [
@@ -72,7 +73,6 @@ const QUESTIONS = [
 export function CaseBriefFlow({
   onClose,
   onSaveToCases,
-  onShareWithAdvocate,
 }: CaseBriefFlowProps) {
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({
@@ -84,7 +84,6 @@ export function CaseBriefFlow({
   });
   const [customInput, setCustomInput] = useState("");
   const [isCompleted, setIsCompleted] = useState(false);
-  const [showConsentModal, setShowConsentModal] = useState(false);
 
   const stepDef = QUESTIONS[currentStep];
 
@@ -224,15 +223,9 @@ export function CaseBriefFlow({
         {/* Action Buttons */}
         <div className="mt-4 pt-3 border-t border-[#e2d5c1]/70 flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              variant="primary"
-              onClick={() => setShowConsentModal(true)}
-              className="text-xs"
-            >
-              <Share2 className="size-3.5 mr-1" aria-hidden="true" />
-              Share with advocate (asks consent)
-            </Button>
+            <Link href={dh("/advocates")} className="inline-flex items-center gap-2 border border-[#9a6a35] px-3 py-2 text-xs">
+              <Scale className="size-3.5" aria-hidden="true" /> Search for an advocate
+            </Link>
             <Button
               size="sm"
               variant="secondary"
@@ -243,49 +236,7 @@ export function CaseBriefFlow({
               Save to My Cases
             </Button>
           </div>
-          <span className="text-[11px] text-[#85725f] flex items-center gap-1">
-            <Shield className="size-3 text-[#2e7d32]" />
-            DPDP Act, 2023 Encrypted Dossier
-          </span>
         </div>
-
-        {/* Consent Modal */}
-        {showConsentModal && (
-          <div className="fixed inset-0 z-60 grid place-items-center bg-[#24180f]/60 p-4 backdrop-blur-xs animate-fade">
-            <div className="w-full max-w-md rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-5 shadow-pop animate-in-up space-y-3.5">
-              <h4 className="font-serif text-[18px] font-normal text-[#2a1c12]">
-                Statutory Consent Required
-              </h4>
-              <p className="text-xs text-[#5b4a3b] leading-relaxed">
-                Under the Digital Personal Data Protection Act, 2023 (DPDP) and Bar Council of India standards, your case brief will only be transmitted to verified advocates you specifically authorize.
-              </p>
-              <div className="rounded-[2px] border border-[#e2d5c1] bg-[#ebe1d1]/30 p-3 text-[11.5px] text-[#2a1c12] space-y-1">
-                <p className="font-medium">• Scope: Transmit Case Brief to empanelled advocate for preliminary evaluation.</p>
-                <p className="font-medium">• Retention: Advise-only privilege; revocable anytime in privacy settings.</p>
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowConsentModal(false)}
-                >
-                  Cancel
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  onClick={() => {
-                    setShowConsentModal(false);
-                    onShareWithAdvocate(briefData);
-                  }}
-                >
-                  <Check className="size-3.5 mr-1" />
-                  Grant Consent & Transmit
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     );
   }

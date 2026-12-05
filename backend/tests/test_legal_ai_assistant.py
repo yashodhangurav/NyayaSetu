@@ -216,6 +216,18 @@ def test_section_thirteen_does_not_match_section_138():
     assert any("Section 13 " in item for item in unsupported)
 
 
+@pytest.mark.asyncio
+async def test_database_retrieval_does_not_boost_a_different_section(db_session, monkeypatch):
+    from app.core.config import settings
+    from app.modules.legal_assistant.retrieval import LegalRetrievalEngine
+
+    await LegalIngestionService.seed_curated_corpus(db_session)
+    monkeypatch.setattr(settings, "RAG_SEMANTIC_WEIGHT", 0.0)
+    monkeypatch.setattr(settings, "RAG_LEXICAL_WEIGHT", 1.0)
+    matches = await LegalRetrievalEngine.retrieve(db_session, "Section 13", max_sources=10, relevance_threshold=0.35)
+    assert all("Section 138" not in chunk["section_number"] for chunk in matches)
+
+
 def test_citation_must_match_title_and_section_on_the_same_passage():
     verified, unsupported = CitationValidator.validate_and_filter_citations(
         answer_text="",
@@ -227,6 +239,21 @@ def test_citation_must_match_title_and_section_on_the_same_passage():
     )
     assert not verified
     assert any("Act A" in item and "Section 12" in item for item in unsupported)
+
+
+def test_uncited_passage_cannot_validate_a_section_in_the_answer():
+    passages = [
+        {"source_title": "Act A", "source_type": "BARE_ACT", "section_number": "Section 12",
+         "chunk_text": "A written notice is required."},
+        {"source_title": "Act B", "source_type": "BARE_ACT", "section_number": "Section 14",
+         "chunk_text": "A party may appeal."},
+    ]
+    _, unsupported = CitationValidator.validate_and_filter_citations(
+        answer_text="Section 14 establishes a right to appeal.",
+        claimed_references=[{"source_title": "Act A", "section_or_paragraph": "Section 12"}],
+        retrieved_chunks=passages,
+    )
+    assert any("Section 14" in item for item in unsupported)
 
 
 @pytest.mark.asyncio
@@ -378,7 +405,9 @@ async def test_groq_receives_bundled_statute_and_returns_its_citation(async_clie
         decision_badge="ADVOCATE_ADVISED",
     )
     response = await async_client.post(
-        "/api/v1/legal/ask", json={"query": "What is cheque bounce under Section 138?"}
+        "/api/v1/legal/ask", json={
+            "query": "My cheque bounced. What documents and facts should I discuss with an advocate under Section 138? Help me find an advocate."
+        }
     )
     assert response.status_code == 200
     prompt = prompts[0][1]["content"]
@@ -388,12 +417,89 @@ async def test_groq_receives_bundled_statute_and_returns_its_citation(async_clie
     assert result["answer"] == "Section 138 concerns cheque dishonour."
     assert result["follow_up_suggestions"] == []
     assert result["decision_badge"] == "Advocate advised"
+    assert "find_advocate" in result["available_actions"]
     assert result["legal_points"][0]["source_checksum"] == result["citations"][0]["content_checksum"]
     assert result["documents_to_gather"] == ["Bank return memo"]
     assert result["facts_to_confirm"] == ["When did you receive the memo?"]
     assert len(result["citations"]) == 1
     assert "Section 138" in result["citations"][0]["section_or_paragraph"]
     assert result["citations"][0]["relevant_text"]
+
+
+@pytest.mark.asyncio
+async def test_definition_has_evidence_without_case_workflow(async_client, groq_completion):
+    groq_completion(
+        "Section 138 concerns cheque dishonour.",
+        next_steps=["Contact an advocate."],
+        documents_to_gather=["Bank return memo"],
+        facts_to_confirm=["When did you receive a notice?"],
+        deadline={"title": "Respond to the notice", "days_remaining": 15},
+        decision_badge="Advocate advised",
+    )
+    response = await async_client.post("/api/v1/legal/ask", json={
+        "query": "What is cheque bounce under Section 138?",
+    })
+    assert response.status_code == 200
+    result = response.json()
+    assert "cheque dishonour" in result["answer"]
+    assert "Section 138" in result["citations"][0]["section_or_paragraph"]
+    assert result["suggested_next_steps"] == []
+    assert result["documents_to_gather"] == []
+    assert result["facts_to_confirm"] == []
+    assert result["deadline"] is None
+    assert "find_advocate" not in result["available_actions"]
+
+
+@pytest.mark.asyncio
+async def test_multipart_question_retrieves_both_topics_with_two_source_budget(async_client, groq_completion):
+    query = "What is cheque bounce under Section 138? What is a consumer complaint?"
+    prompts = groq_completion(
+        "Cheque bounce concerns dishonour of a cheque. A consumer complaint raises a consumer dispute.",
+        cited_source_numbers=[1, 2],
+    )
+    response = await async_client.post("/api/v1/legal/ask", json={"query": query, "max_sources": 2})
+    assert response.status_code == 200
+    context = prompts[0][1]["content"]
+    assert "Negotiable Instruments Act" in context
+    assert "Consumer Protection Act" in context
+    result = response.json()
+    assert result["retrieved_chunks_count"] == 2
+    titles = [item["source_title"] for item in result["citations"]]
+    assert any("Negotiable Instruments Act" in title for title in titles)
+    assert any("Consumer Protection Act" in title for title in titles)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("verified_quote", [True, False], ids=["exact_quote", "fabricated_quote"])
+async def test_point_source_quote_must_come_from_its_passage(async_client, groq_completion, verified_quote):
+    quote = (
+        "dishonour of a cheque drawn for discharge of legally enforceable debt"
+        if verified_quote else "A returned cheque automatically cancels every related debt."
+    )
+    explanation = "The provision concerns a dishonoured cheque." if verified_quote else quote
+    groq_completion(
+        explanation,
+        legal_points=[{
+            "heading": "Scope of the provision", "explanation": explanation,
+            "source_number": 1, "source_quote": quote,
+        }],
+        cited_source_numbers=[],
+    )
+    response = await async_client.post("/api/v1/legal/ask", json={
+        "query": "What is cheque bounce under Section 138?",
+    })
+    assert response.status_code == 200
+    result = response.json()
+    if verified_quote:
+        point, = result["legal_points"]
+        citation, = result["citations"]
+        assert point["source_checksum"] == citation["content_checksum"]
+        assert point["source_quote"] == quote
+        assert point["heading"] == "Scope of the provision"
+    else:
+        assert not result["sources_found"]
+        assert result["citations"] == [] and result["legal_points"] == []
+        assert quote not in result["answer"]
 
 
 @pytest.mark.asyncio
@@ -467,3 +573,27 @@ async def test_chat_greeting_does_not_require_retrieval(async_client, monkeypatc
     assert result["kind"] == "greeting"
     assert result["answer"].startswith("Hello!")
     assert result["citations"] == []
+
+
+@pytest.mark.asyncio
+async def test_directory_request_needs_no_statutory_evidence(async_client, monkeypatch):
+    async def unexpected_retrieval(*args, **kwargs):
+        pytest.fail("Platform navigation should not trigger statutory retrieval")
+
+    monkeypatch.setattr("app.modules.legal_assistant.service.LegalRetrievalEngine.retrieve", unexpected_retrieval)
+    response = await async_client.post("/api/v1/legal/ask", json={"query": "How can I find an advocate?"})
+    result = response.json()
+    assert result["available_actions"] == ["find_advocate"]
+    assert "directory" in result["answer"] and result["citations"] == []
+
+
+@pytest.mark.asyncio
+async def test_follow_up_retrieves_again_using_last_source_title(async_client, groq_completion):
+    prompts = groq_completion("The notice period runs from receipt of the bank's information.")
+    response = await async_client.post("/api/v1/legal/ask", json={
+        "query": "What about the deadline?",
+        "previous_source": "Negotiable Instruments Act, 1881, Section 138",
+    })
+    assert response.json()["sources_found"]
+    assert "Negotiable Instruments Act" in response.json()["citations"][0]["source_title"]
+    assert "Previous source topic" in prompts[0][1]["content"]

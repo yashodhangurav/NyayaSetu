@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
 import {
   CalendarClock,
   ChevronDown,
@@ -10,23 +11,22 @@ import {
   Flag,
   Share2,
   FolderPlus,
+  ExternalLink,
   Scale,
   PhoneCall,
   HelpCircle,
   Check,
 } from "lucide-react";
-import type { AssistantAnswer } from "@/services/dashboard/chat-assistant";
-import { CitationChip } from "@/components/dashboard/shared";
+import type { AssistantAnswer, CitationItem } from "@/services/dashboard/chat-assistant";
+import { dh } from "@/lib/dashboard-utils";
 import { Badge, Button } from "@/components/dashboard/ui";
 import { cn } from "@/lib/utils";
 import { CaseBriefFlow } from "./CaseBriefFlow";
-import { AdvocateMatchInline } from "./AdvocateMatchInline";
 import { FlagErrorDialog } from "./FlagErrorDialog";
 
 interface AssistantAnswerCardProps {
   answer: AssistantAnswer;
   onSaveToCases: (title: string, summary: string) => void;
-  onRequestConsultation: (advocateName: string) => void;
   onFollowUpClick: (prompt: string) => void;
   onShowToast: (message: string) => void;
 }
@@ -46,17 +46,27 @@ function AnswerDetails({ title, children }: { title: string; children: React.Rea
 export function AssistantAnswerCard({
   answer,
   onSaveToCases,
-  onRequestConsultation,
   onFollowUpClick,
   onShowToast,
 }: AssistantAnswerCardProps) {
-  const extraCitations = answer.citations.filter((citation) =>
-    !answer.legalPoints.some((point) => point.citation.id === citation.id)
-  );
+  const showReferral = answer.availableActions?.includes("find_advocate");
+  function reference(citation: CitationItem) {
+    const number = answer.citations.findIndex((item) => item.id === citation.id) + 1;
+    return (
+      <a key={citation.id} href={`#${answer.id}-source-${number}`}
+        onClick={() => {
+          const details = document.getElementById(`${answer.id}-source-${number}`)?.querySelector("details");
+          if (details) details.open = true;
+        }}
+        aria-label={`Source ${number}, ${citation.act}, ${citation.section}`}
+        className="ml-1 align-super font-mono text-xs font-medium text-[#795127] underline-offset-2 hover:underline">
+        [{number}]
+      </a>
+    );
+  }
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState<"up" | "down" | null>(null);
   const [showCaseBrief, setShowCaseBrief] = useState(false);
-  const [showAdvocates, setShowAdvocates] = useState(false);
   const [showFlagInput, setShowFlagInput] = useState(false);
 
   const handleCopy = () => {
@@ -75,6 +85,7 @@ export function AssistantAnswerCard({
         answer.deadline.target_date,
         "Have an empanelled advocate review any statutory deadline.",
       ] : []),
+      ...answer.citations.map((citation, i) => `[${i + 1}] ${citation.act}, ${citation.section} ${citation.url}`),
       answer.confidenceReason,
     ].filter(Boolean).join("\n\n");
     void navigator.clipboard.writeText(textToCopy);
@@ -93,17 +104,24 @@ export function AssistantAnswerCard({
   return (
     <div className="space-y-4 animate-in-up">
       <div className="min-w-0 rounded-[2px] border border-[#d9cebd] border-t-[3px] border-t-[#966931] bg-[#fffaf2] px-4 py-5 text-[#2a1c12] sm:px-7 sm:py-6 [overflow-wrap:anywhere]">
-        {/* 1. Decision badge + one-line answer */}
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-sm font-medium text-[#725330]">Short answer</span>
-            <Badge tone={badgeToneMap[answer.decisionBadge]}>
-              {answer.decisionBadge}
-            </Badge>
-          </div>
-          <p className="max-w-[54ch] font-serif text-[22px] leading-[1.28] text-[#2a1c12] sm:text-[26px]">
-            {answer.oneLineSummary}
+        <div className="space-y-4">
+          {answer.decisionBadge !== "Self-help first" && (
+            <Badge tone={badgeToneMap[answer.decisionBadge]}>{answer.decisionBadge}</Badge>
+          )}
+          <p className="max-w-[68ch] whitespace-pre-line font-sans text-base leading-7">
+            {answer.oneLineSummary}{answer.answerSources.map(reference)}
           </p>
+          {answer.explanation.map((paragraph, i) => (
+            <p key={i} className="max-w-[68ch] whitespace-pre-line text-base leading-7">{paragraph}</p>
+          ))}
+          {answer.legalPoints.map((point, i) => (
+            <div key={i} className="max-w-[68ch] space-y-1">
+              {point.heading && <h3 className="font-serif text-xl leading-tight">{point.heading}</h3>}
+              <p className="whitespace-pre-line text-[15px] leading-7 text-[#493727]">
+                {point.explanation}{reference(point.citation)}
+              </p>
+            </div>
+          ))}
         </div>
 
         {answer.isEmergency && (
@@ -122,15 +140,6 @@ export function AssistantAnswerCard({
               <PhoneCall className="size-3.5" aria-hidden="true" />
               Call 15100 (Free Legal Aid)
             </a>
-            <Button
-              size="sm"
-              variant="secondary"
-              onClick={() => setShowAdvocates((prev) => !prev)}
-              className="h-9 text-xs"
-            >
-              <Scale className="size-3.5 mr-1 text-[#9a6a35]" aria-hidden="true" />
-              Connect to an advocate urgently
-            </Button>
           </div>
         )}
 
@@ -170,18 +179,6 @@ export function AssistantAnswerCard({
         )}
 
         <div className="mt-5">
-          {(answer.legalPoints.length > 0 || answer.explanation.length > 0 || extraCitations.length > 0) && (
-            <AnswerDetails title="Legal explanation and sources">
-              {answer.explanation.map((paragraph, index) => <p key={index}>{paragraph}</p>)}
-              {answer.legalPoints.map((point, index) => (
-                <div key={index} className="max-w-[65ch] space-y-1.5 border-l-2 border-[#c5a578] pl-3">
-                  <p>{point.explanation}</p>
-                  <CitationChip citation={point.citation} />
-                </div>
-              ))}
-              {extraCitations.map((citation) => <CitationChip key={citation.id} citation={citation} />)}
-            </AnswerDetails>
-          )}
           {[
             { title: "Documents to gather", items: answer.documentsToGather },
             { title: "Details to confirm", items: answer.factsToConfirm },
@@ -193,6 +190,45 @@ export function AssistantAnswerCard({
             </AnswerDetails>
           ))}
         </div>
+
+        {answer.citations.length > 0 && (
+          <section className="mt-5 border-t border-[#ded4c5] pt-4">
+            <h3 className="font-serif text-xl">Sources</h3>
+            <ol className="mt-2 space-y-2">
+              {answer.citations.map((source, index) => {
+                const quotes = answer.legalPoints.filter((p) => p.citation.id === source.id && p.sourceQuote)
+                  .map((p) => p.sourceQuote!);
+                return (
+                  <li key={source.id} id={`${answer.id}-source-${index + 1}`} className="scroll-mt-4">
+                    <details className="group border-l-2 border-[#c5a578] pl-3">
+                      <summary className="flex cursor-pointer list-none items-baseline gap-2 py-1 text-sm font-medium text-[#684720]">
+                        <span className="font-mono text-xs">[{index + 1}]</span>
+                        <span>{source.act}{source.section && ` · ${source.section}`}</span>
+                        <ChevronDown className="size-3 shrink-0 self-center group-open:rotate-180" aria-hidden="true" />
+                      </summary>
+                      <div className="space-y-2 pb-2 text-sm leading-6 text-[#514438]">
+                        {source.title !== source.act && <p className="font-medium">{source.title}</p>}
+                        {[...new Set(quotes.length ? quotes : [source.snippet])].filter(Boolean).map((quote) =>
+                          <blockquote key={quote}>{quote}</blockquote>
+                        )}
+                        {/^https?:\/\//i.test(source.url) && (
+                          <a href={source.url} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1 underline underline-offset-2">
+                            Open source website <ExternalLink className="size-3" aria-hidden="true" />
+                          </a>
+                        )}
+                      </div>
+                    </details>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        )}
+        {showReferral && (
+          <Link href={dh("/advocates")} className="my-4 inline-flex min-h-10 items-center gap-2 rounded-[2px] bg-[#39291d] px-4 text-sm font-medium text-[#fffaf2] hover:bg-[#62462c]">
+            <Scale className="size-4" aria-hidden="true" /> Search for an advocate
+          </Link>
+        )}
 
         {answer.followUpChips && answer.followUpChips.length > 0 && (
           <AnswerDetails title="Follow-up questions">
@@ -231,7 +267,6 @@ export function AssistantAnswerCard({
                 variant="ghost"
                 onClick={() => {
                   setShowCaseBrief((v) => !v);
-                  setShowAdvocates(false);
                 }}
                 className={cn("h-8 text-[11px] px-2 text-[#5b4a3b]", showCaseBrief && "bg-[#ebe1d1]/60 text-[#2a1c12]")}
               >
@@ -239,18 +274,6 @@ export function AssistantAnswerCard({
                 Prepare case brief
               </Button>
 
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  setShowAdvocates((v) => !v);
-                  setShowCaseBrief(false);
-                }}
-                className={cn("h-8 text-[11px] px-2 text-[#5b4a3b]", showAdvocates && "bg-[#ebe1d1]/60 text-[#2a1c12]")}
-              >
-                <Scale className="size-3.5 mr-1 text-[#9a6a35]" aria-hidden="true" />
-                Find advocate
-              </Button>
             </div>
 
             <div className="flex items-center gap-0.5 text-[#85725f]">
@@ -324,26 +347,8 @@ export function AssistantAnswerCard({
             onSaveToCases("Formal Case Matter Brief", brief.facts);
             onShowToast("Case brief saved to My Cases");
           }}
-          onShareWithAdvocate={() => {
-            setShowCaseBrief(false);
-            setShowAdvocates(true);
-            onShowToast("Consent logged under DPDP Act · Advocates matched below");
-          }}
         />
       )}
-
-      {/* Inline Advocate Matches */}
-      {showAdvocates && (
-        <AdvocateMatchInline
-          onClose={() => setShowAdvocates(false)}
-          onRequestConsultation={(name) => {
-            onRequestConsultation(name);
-            onShowToast(`Consultation request sent to ${name}`);
-          }}
-        />
-      )}
-
-
     </div>
   );
 }

@@ -2,6 +2,7 @@
 
 import asyncio
 from datetime import datetime, timezone
+from itertools import zip_longest
 import re
 from typing import Optional
 
@@ -39,6 +40,82 @@ _SHORT_ANSWER_REQUEST = re.compile(
     r"\s*(?:[.!?;]|$)",
     re.IGNORECASE,
 )
+
+_QUESTION_BREAK = re.compile(
+    r"(?:[?？]\s*|\s+and\s+)(?=(?:and\s+)?(?:what|when|where|which|why|who|how|can|does|do|is|are|क्या|कैसे|ಯಾವ|ಹೇಗೆ)\b)",
+    re.IGNORECASE,
+)
+_GENERAL_INFORMATION = re.compile(
+    r"\b(?:what (?:is|are|does)|define|explain|compare|difference between|definition|meaning)\b|क्या है|ಎಂದರೇನು", re.I
+)
+_PRACTICAL_QUESTION = re.compile(
+    r"\b(?:i|my|we|our|steps?|procedure|process|how (?:to|can|do|should)|documents?|"
+    r"checklist|what to do|how to file)\b|मेरे|कैसे कर|ನನ್ನ|ಹೇಗೆ ಮಾಡ", re.I
+)
+_REFERRAL = re.compile(
+    r"\b(?:find|search for|connect (?:me )?(?:with|to)|speak (?:with|to)|talk to|"
+    r"need|consult|hire)\s+(?:(?:me|an?|the|some|local|verified)\s+)*(?:advocates?|lawyers?)\b"
+    r"|वकील चाहिए|वकील खोज|ವಕೀಲರು ಬೇಕು", re.I
+)
+_FOLLOW_UP = re.compile(
+    r"^(?:(?:please )?(?:tell me more|explain further|go on|elaborate)|"
+    r"(?:what about|are there|what are|when is|how long is) (?:the |any |its )?"
+    r"(?:exceptions?|deadlines?|time limits?|penalt(?:y|ies)|next steps?)|"
+    r"(?:how|when|why) does (?:it|this|that) (?:work|apply)|इसके बारे में और बताएं|ಇನ್ನಷ್ಟು ವಿವರಿಸಿ)[?!. ]*$", re.I
+)
+
+
+async def _question_evidence(db: AsyncSession, payload: LegalAskRequest, query: str):
+    # Reserve a first-ranked passage for each question before filling the remaining slots.
+    questions = [query]
+    if payload.max_sources > 1:
+        questions = _QUESTION_BREAK.split(query, maxsplit=payload.max_sources - 1)
+    database_available = True
+    rankings = []
+    for question in questions:
+        chunks = []
+        if database_available:
+            try:
+                async with asyncio.timeout(3 if settings.is_development else None):
+                    chunks = await LegalRetrievalEngine.retrieve(
+                        db=db, query=question, jurisdiction=payload.jurisdiction, max_sources=payload.max_sources,
+                    )
+            except (OperationalError, TimeoutError):
+                if not settings.is_development:
+                    raise
+                await db.rollback()
+                database_available = False
+                logger.warning("Legal database unavailable in development. Searching the bundled corpus.")
+        source = "DATABASE"
+        if not chunks:
+            search = await run_in_threadpool(
+                lambda q=question: get_hybrid_engine().search(
+                    query=q, filter_in_force_only=True, jurisdiction=payload.jurisdiction, top_k=payload.max_sources,
+                )
+            )
+            source = "BUNDLED_CORPUS"
+            chunks = [{
+                "source_title": c["act"], "source_type": c["doc_type"],
+                "act_or_judgment_identifier": c["source_id"], "section_number": c.get("section"),
+                "clause_heading": c.get("clause_heading"), "chunk_text": c["chunk_text"],
+                "official_source_url": c.get("source_url"), "jurisdiction": c.get("jurisdiction"),
+                "content_checksum": c.get("content_checksum") or c["chunk_id"],
+            } for c in search.get("results", [])]
+        rankings.append([(source, chunk) for chunk in chunks])
+
+    selected = {}
+    sources = set()
+    for row in zip_longest(*rankings):
+        for item in row:
+            if item and len(selected) < payload.max_sources:
+                source, chunk = item
+                key = chunk["content_checksum"]
+                if key not in selected:
+                    selected[key] = chunk
+                    sources.add(source)
+    origin = "MIXED" if len(sources) > 1 else next(iter(sources), "NONE")
+    return list(selected.values()), origin, database_available
+
 
 def get_hybrid_engine() -> LegalHybridSearchEngine:
     global _hybrid_engine
@@ -90,51 +167,23 @@ class LegalAssistantService:
                 retrieved_chunks_count=0,
                 assessed_at=datetime.now(timezone.utc),
             )
-        database_available = True
-        retrieval_source = "NONE"
-        try:
-            async with asyncio.timeout(3 if settings.is_development else None):
-                retrieved_chunks = await LegalRetrievalEngine.retrieve(
-                    db=db,
-                    query=payload.query,
-                    jurisdiction=payload.jurisdiction,
-                    max_sources=payload.max_sources,
-                )
-                if retrieved_chunks:
-                    retrieval_source = "DATABASE"
-        except (OperationalError, TimeoutError):
-            if not settings.is_development:
-                raise
-            await db.rollback()
-            logger.warning("Legal database unavailable in development. Searching the bundled corpus.")
-            database_available = False
-            retrieved_chunks = []
-        if not retrieved_chunks:
-            search_res = await run_in_threadpool(
-                lambda: get_hybrid_engine().search(
-                    query=payload.query,
-                    filter_in_force_only=True,
-                    jurisdiction=payload.jurisdiction,
-                    top_k=payload.max_sources,
-                )
+        referral_requested = bool(_REFERRAL.search(payload.query))
+        referral_only = _REFERRAL.sub("", greeting).strip()
+        if referral_requested and referral_only in {"", "please", "help me", "how can i", "where can i", "i", "i want to", "can you", "please help me"}:
+            directory_messages = {
+                "en": "Use NyaySetu’s advocate directory to search by practice area, location or language.",
+                "hi": "न्यायसेतु की अधिवक्ता निर्देशिका में क्षेत्र, स्थान या भाषा के आधार पर वकील खोजें।",
+                "kn": "ವಿಷಯ, ಸ್ಥಳ ಅಥವಾ ಭಾಷೆಯ ಆಧಾರದ ಮೇಲೆ ನ್ಯಾಯಸೇತುವಿನ ವಕೀಲರ ಪಟ್ಟಿಯಲ್ಲಿ ಹುಡುಕಿ.",
+            }
+            return LegalAskResponse(
+                query=payload.query, detected_language=detected_lang, answer=directory_messages[detected_lang],
+                sources_found=False, retrieved_chunks_count=0, available_actions=["find_advocate"],
+                assessed_at=datetime.now(timezone.utc),
             )
-            if search_res.get("confidence_level") not in ("LOW_CONFIDENCE", "NO_MATCH") and search_res.get("results"):
-                retrieval_source = "BUNDLED_CORPUS"
-                for c in search_res.get("results", []):
-                    retrieved_chunks.append({
-                        "source_title": c.get("act", "Indian Statute"),
-                        "source_type": c.get("doc_type", "BARE_ACT"),
-                        "act_or_judgment_identifier": c["source_id"],
-                        "section_number": c.get("section", ""),
-                        "section_or_paragraph": c.get("section", ""),
-                        "clause_heading": c.get("clause_heading", ""),
-                        "chunk_text": c["chunk_text"],
-                        "official_source_url": c.get("source_url", "https://indiacode.nic.in"),
-                        "content_checksum": c.get("content_checksum") or c.get("chunk_id", ""),
-                        "jurisdiction": c.get("jurisdiction", "India"),
-                        "is_verified_in_corpus": True,
-                    })
-
+        query = payload.query
+        if payload.previous_source and _FOLLOW_UP.fullmatch(query):
+            query = f"{query}\nPrevious source topic: {payload.previous_source}"
+        retrieved_chunks, retrieval_source, database_available = await _question_evidence(db, payload, query)
         llm = get_llm_provider()
         if not retrieved_chunks:
             llm_output = insufficient_evidence(detected_lang)
@@ -143,7 +192,7 @@ class LegalAssistantService:
         else:
             llm_output = await run_in_threadpool(
                 llm.generate_legal_answer,
-                query=payload.query,
+                query=query,
                 retrieved_chunks=retrieved_chunks,
                 language=detected_lang,
             )
@@ -162,8 +211,8 @@ class LegalAssistantService:
                 query=payload.query,
                 detected_language=detected_lang,
                 answer=safe_answer,
-                decision_badge="Advocate advised",
                 sources_found=False,
+                available_actions=["find_advocate"] if referral_requested else [],
                 confidence_level="LOW",
                 confidence_note=None,
                 follow_up_suggestions=[],
@@ -178,34 +227,46 @@ class LegalAssistantService:
                 assessed_at=datetime.now(timezone.utc),
             )
 
-        # 5. Validate citations strictly against retrieved context
-        raw_claimed_refs = llm_output.get("cited_references", [])
-        answer_parts = [llm_output["answer"]]
-        answer_parts.extend(point["explanation"] for point in llm_output.get("legal_points", []))
-        for field in ("next_steps", "suggested_next_steps", "documents_to_gather", "facts_to_confirm", "follow_up_suggestions"):
-            answer_parts.extend(llm_output.get(field) or [])
-        deadline = llm_output.get("deadline") or {}
-        answer_parts.extend([deadline.get("title") or "", deadline.get("statutory_basis") or ""])
-        verified_citations, unverified_pruned = CitationValidator.validate_and_filter_citations(
-            answer_text="\n".join(answer_parts),
-            claimed_references=raw_claimed_refs,
-            retrieved_chunks=retrieved_chunks,
+        short_answer = bool(_SHORT_ANSWER_REQUEST.search(payload.query))
+        informational = bool(_GENERAL_INFORMATION.search(payload.query) and not _PRACTICAL_QUESTION.search(payload.query))
+        if short_answer or (informational and not referral_requested):
+            for field in ("next_steps", "suggested_next_steps", "documents_to_gather",
+                          "facts_to_confirm", "follow_up_suggestions", "deadline"):
+                llm_output.pop(field, None)
+            if short_answer:
+                llm_output.pop("legal_points", None)
+            if informational:
+                llm_output["decision_badge"] = "Self-help first"
+
+        refs = llm_output.get("cited_references", [])
+        answer_checksums = llm_output.get("answer_source_checksums") or []
+        answer_refs = [ref for ref in refs if ref.get("content_checksum") in answer_checksums] or refs
+        _, unverified_pruned = CitationValidator.validate_and_filter_citations(
+            llm_output["answer"], answer_refs, retrieved_chunks,
         )
+        for point in llm_output.get("legal_points", []):
+            point_refs = [ref for ref in refs if ref.get("content_checksum") == point["source_checksum"]]
+            _, unsupported = CitationValidator.validate_and_filter_citations(
+                (point.get("heading") or "") + " " + point["explanation"], point_refs, retrieved_chunks,
+            )
+            unverified_pruned.extend(unsupported)
+        details = []
+        for field in ("next_steps", "suggested_next_steps", "documents_to_gather", "facts_to_confirm", "follow_up_suggestions"):
+            details.extend(llm_output.get(field) or [])
+        deadline = llm_output.get("deadline") or {}
+        details.extend([deadline.get("title") or "", deadline.get("statutory_basis") or ""])
+        verified_citations, invalid_details = CitationValidator.validate_and_filter_citations(
+            "\n".join(details), refs, retrieved_chunks,
+        )
+        unverified_pruned.extend(invalid_details)
         sources_found = (
-            generation_status == "ok"
-            and bool(llm_output.get("sources_found") and verified_citations)
+            generation_status == "ok" and bool(llm_output.get("sources_found") and verified_citations)
             and not unverified_pruned
         )
         if not sources_found:
             llm_output = insufficient_evidence(detected_lang)
             verified_citations = []
             generation_status = llm_output["generation_status"]
-        elif _SHORT_ANSWER_REQUEST.search(payload.query):
-            for field in (
-                "legal_points", "next_steps", "suggested_next_steps", "documents_to_gather",
-                "facts_to_confirm", "follow_up_suggestions", "deadline",
-            ):
-                llm_output.pop(field, None)
 
         # 6. Build DeadlineInfo if provided
         deadline_obj = None
@@ -253,6 +314,10 @@ class LegalAssistantService:
             decision_badge=llm_output.get("decision_badge", "Self-help first"),
             sources_found=sources_found,
             citations=verified_citations,
+            answer_source_checksums=answer_checksums if sources_found else [],
+            available_actions=["find_advocate"] if referral_requested or (
+                sources_found and (deadline_obj or llm_output.get("decision_badge") in {"Advocate advised", "Urgent"})
+            ) else [],
             unverified_citations_detected=unverified_pruned,
             legal_points=llm_output.get("legal_points", []),
             documents_to_gather=llm_output.get("documents_to_gather", []),

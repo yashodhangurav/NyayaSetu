@@ -42,6 +42,17 @@ _META_CLAIM_MARKERS = (
 )
 
 
+def _provisions(text: str) -> Set[str]:
+    mentions = set()
+    for kind, numbers in re.findall(
+        r"\b(section(?:s)?|sec\.?|article(?:s)?|art\.?)\s+(\d+[a-z]?(?:\s*(?:,|&|and|to|-|–)\s*\d+[a-z]?)*)",
+        text.casefold(),
+    ):
+        label = "article" if kind.startswith("art") else "section"
+        mentions.update(f"{label} {n}" for n in re.findall(r"\d+[a-z]?", numbers))
+    return mentions
+
+
 class CitationValidator:
     """Post-generation statutory and judicial citation validator."""
 
@@ -57,21 +68,7 @@ class CitationValidator:
         Returns:
             Tuple of (verified_citations, unverified_citations_detected)
         """
-        # Register section numbers and explicit cross-references from retrieved passages.
         authentic_sections: Set[str] = set()
-        for chunk in retrieved_chunks:
-            sec = (chunk.get("section_number") or "").strip().lower()
-            chunk_body = (chunk.get("chunk_text") or "").lower()
-            for num in re.findall(r"\b\d+[a-z]?\b", sec):
-                authentic_sections.add(f"section {num}")
-
-            # Also register authentic statutory cross-references appearing in the verified Bare Act chunk text
-            for sec_group in re.findall(
-                r"\bsections?\s+(\d+[a-z]?(?:\s*(?:,|&|and|to|-|–)\s*\d+[a-z]?)*)",
-                chunk_body,
-            ):
-                for cross_ref in re.findall(r"\d+[a-z]?", sec_group):
-                    authentic_sections.add(f"section {cross_ref}")
 
         verified_citations: List[CitationItem] = []
         unverified_detected: List[str] = []
@@ -99,6 +96,11 @@ class CitationValidator:
                     continue
                 seen_citations.add(key)
                 body = chunk.get("chunk_text") or ""
+                provision = chunk.get("section_number") or ""
+                if re.match(r"^\d", provision):
+                    provision = f"Section {provision}"
+                authentic_sections.update(_provisions(provision))
+                authentic_sections.update(_provisions(body))
                 snippet = chunk.get("relevant_text") or (body[:280] + "..." if len(body) > 280 else body)
                 verified_citations.append(CitationItem.model_validate({
                     **chunk,
@@ -112,12 +114,8 @@ class CitationValidator:
                 logger.warning(f"Unverified citation detected and pruned: {unverified_desc}")
 
         # 3. Check for any hallucinated sections in answer text not present in retrieved context
-        mentioned_sections = re.findall(r"\bsection\s+(\d+[a-z]?)\b", answer_text, re.IGNORECASE)
-        for mention in mentioned_sections:
-            formatted_sec = f"section {mention.lower()}"
-            if formatted_sec not in authentic_sections:
-                unverified_detected.append(f"Section {mention} (Hallucinated / not in retrieved corpus)")
-                logger.warning(f"Pruned ungrounded section mention: Section {mention}")
+        for mention in sorted(_provisions(answer_text) - authentic_sections):
+            unverified_detected.append(f"{mention.capitalize()} (absent from cited passages)")
 
         return verified_citations, list(dict.fromkeys(unverified_detected))
 

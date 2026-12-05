@@ -321,9 +321,9 @@ class LegalRetrievalEngine:
 
             # A. Exact Section Hit with Domain Disambiguation
             # Prevents confusing Section 12 of PWDVA with Section 12 of NALSA
+            provision_numbers = set(re.findall(r"\b\d+[a-z]?\b", sec_num))
             for target_sec in query_section_nums:
-                target_str = f"section {target_sec}"
-                if target_str in sec_num or (target_sec in sec_num and len(target_sec) >= 2):
+                if target_sec in provision_numbers:
                     if preferred_short_codes and src_short_code in preferred_short_codes:
                         # Major boost when both section number AND domain align
                         kw_score += 0.60

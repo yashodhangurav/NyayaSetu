@@ -161,18 +161,18 @@ Retrieval combines two complementary indexing paths:
 
 ### 2.4 LLM Generation & Structured Output
 - Legal chat uses the live provider selected by `AI_PROVIDER` (Groq or Gemini). A mock configuration reports provider unavailability for a question with matching evidence. Offline evaluations can explicitly invoke the deterministic provider.
-- **Prompt Structure**: Injects retrieved authentic Bare Act sections, clause headings, and judgment summaries.
+- **Prompt Structure**: Supplies numbered passages and excerpts. For multipart questions, retrieval interleaves per-question rankings within the source budget. The model leads with the answer and adds subject-specific headings, practical steps, or an advocate referral when relevant.
 - **Strict Format**: Enforces a validated JSON schema containing `decision_badge`, `answer`, `legal_points`, `next_steps`, `deadline`, and `cited_references`.
 
 ### 2.5 Anti-Hallucination & Post-Generation Citation Validation
 Every LLM response is processed through `backend/app/modules/legal_assistant/citation_validator.py`:
 1. The provider cites numbered passages supplied with the question. Citation metadata comes from the corresponding retrieved record.
-2. The service checks source identity and section mentions against the retrieved passages.
+2. The service resolves each supporting point to its selected passage and can extract the exact numbered excerpt. It checks explicit section and article mentions against the passages cited for that part of the answer. The chat displays numbered references beside the explanation.
 3. If it cannot verify the citations, chat withholds the legal conclusion. Missing evidence and generation failures have distinct response statuses.
 
 ### 2.6 Dual-Mode Resilience (Database + Bundled Corpus)
 - **Primary Mode**: PostgreSQL 16 + pgvector storing curated legal sources and embeddings.
-- **Offline Fallback Mode**: When running without an active PostgreSQL instance, `service.py` automatically falls back to `backend/rag/data/processed/canonical_corpus.json` (128 verified canonical chunks across 161 expanded sources), ensuring zero development or operational downtime.
+- **Bundled retrieval**: When the database returns no matches for a question part, chat searches `backend/rag/data/processed/canonical_corpus.json`. Development mode also uses this path if the database is unavailable. Generating a new legal explanation still requires the configured live provider.
 
 ---
 

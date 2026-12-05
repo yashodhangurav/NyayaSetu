@@ -177,7 +177,6 @@ function StepCard({
 
 export function LegalActionPlanDashboard({
   plan,
-  caseSummary,
   onToggleStep,
   onDraftDocument,
   onFindAdvocate,

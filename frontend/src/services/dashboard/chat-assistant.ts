@@ -95,7 +95,8 @@ export interface AssistantAnswer {
   decisionBadge: DecisionBadgeType;
   oneLineSummary: string;
   explanation: string[];
-  legalPoints: Array<{ explanation: string; citation: CitationItem }>;
+  answerSources: CitationItem[];
+  legalPoints: Array<{ heading?: string; explanation: string; sourceQuote?: string; citation: CitationItem }>;
   documentsToGather: string[];
   factsToConfirm: string[];
   nextSteps: Array<{
@@ -226,7 +227,8 @@ interface BackendAskResponse {
     relevant_text?: string;
     is_verified_in_corpus?: boolean;
   }>;
-  legal_points?: Array<{ explanation: string; source_checksum: string }>;
+  answer_source_checksums?: string[];
+  legal_points?: Array<{ heading?: string; explanation: string; source_quote?: string; source_checksum: string }>;
   documents_to_gather?: string[];
   facts_to_confirm?: string[];
   suggested_next_steps: string[];
@@ -268,6 +270,7 @@ export async function getAssistantAnswer(
   preferredLanguage?: string,
   signal?: AbortSignal,
   options?: {
+    previousSource?: string;
     conversationId?: string;
     caseId?: string;
     assessmentAnswers?: Record<string, unknown>;
@@ -282,6 +285,7 @@ export async function getAssistantAnswer(
     query: trimmed,
     preferred_language: preferredLanguage || "en",
     max_sources: 5,
+    previous_source: options?.previousSource,
     conversation_id: options?.conversationId,
     case_id: options?.caseId,
     assessment_answers: options?.assessmentAnswers,
@@ -290,7 +294,9 @@ export async function getAssistantAnswer(
   }, { signal });
 
   const failure = getAssistantFailureFromResponse(res);
-  if (failure) throw new AssistantServiceError(failure);
+  if (failure) throw new AssistantServiceError({
+    ...failure, offerAdvocateSearch: res.available_actions?.includes("find_advocate"),
+  });
 
   const paragraphs = res.answer.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
   const citations = res.citations.map((citation, index) => ({
@@ -303,15 +309,19 @@ export async function getAssistantAnswer(
   }));
   const legalPoints = (res.legal_points ?? []).flatMap((point) => {
     const citation = citations.find((item) => item.id === point.source_checksum);
-    return citation ? [{ explanation: point.explanation, citation }] : [];
+    return citation ? [{ heading: point.heading, explanation: point.explanation, sourceQuote: point.source_quote, citation }] : [];
   });
   const summary = paragraphs[0] ?? res.answer;
+  const directSources = new Set(res.answer_source_checksums);
 
   return {
     kind: res.kind,
     id: `ans_${Date.now()}`,
     decisionBadge: res.decision_badge,
     oneLineSummary: summary,
+    answerSources: directSources.size
+      ? citations.filter((item) => directSources.has(item.id))
+      : citations,
     explanation: res.kind === "greeting" ? paragraphs : paragraphs.slice(1).filter(
       (paragraph) => !legalPoints.some((point) => point.explanation === paragraph)
     ),

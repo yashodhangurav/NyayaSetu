@@ -13,6 +13,7 @@ export interface AssistantFailure {
   status: AssistantFailureStatus;
   retryable: boolean;
   retryAfterSeconds?: number;
+  offerAdvocateSearch?: boolean;
 }
 
 export class AssistantServiceError extends Error {

@@ -32,9 +32,9 @@ GENERATION_ERROR_MESSAGE = "The AI service returned an unusable response. Please
 
 def insufficient_evidence(language: str) -> Dict[str, Any]:
     messages = {
-        "en": "I couldn’t find a verified passage that answers this question.",
-        "hi": "मुझे इस प्रश्न का उत्तर देने वाला कोई सत्यापित कानूनी स्रोत नहीं मिला।",
-        "kn": "ಈ ಪ್ರಶ್ನೆಗೆ ಉತ್ತರಿಸುವ ಪರಿಶೀಲಿಸಿದ ಕಾನೂನು ಮೂಲ ಸಿಗಲಿಲ್ಲ.",
+        "en": "The available Indian legal sources don’t establish an answer to this question. If you can name the law, the notice you received, or the state involved, I can look for a more specific provision.",
+        "hi": "उपलब्ध भारतीय कानूनी स्रोतों से इस प्रश्न का उत्तर स्पष्ट नहीं है। संबंधित कानून, नोटिस या राज्य का नाम बताएं ताकि अधिक सटीक प्रावधान खोजा जा सके।",
+        "kn": "ಲಭ್ಯವಿರುವ ಭಾರತೀಯ ಕಾನೂನು ಮೂಲಗಳಿಂದ ಈ ಪ್ರಶ್ನೆಗೆ ಸ್ಪಷ್ಟ ಉತ್ತರ ಸಿಗುವುದಿಲ್ಲ. ಸಂಬಂಧಿತ ಕಾನೂನು, ನೋಟಿಸ್ ಅಥವಾ ರಾಜ್ಯದ ಹೆಸರು ತಿಳಿಸಿದರೆ ಹೆಚ್ಚು ನಿರ್ದಿಷ್ಟವಾದ ನಿಯಮವನ್ನು ಹುಡುಕಬಹುದು.",
     }
     return {
         "answer": messages.get(language, messages["en"]),
@@ -863,6 +863,83 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
         }
 
 
+class NumberedLegalPoint(BaseModel):
+    explanation: str = Field(min_length=1)
+    source_number: int = Field(ge=1)
+    heading: Optional[str] = None
+    source_quote: Optional[str] = None
+    excerpt_number: Optional[int] = Field(None, ge=1)
+
+
+DecisionBadge = Literal["Self-help first", "Advocate advised", "Time-sensitive", "Urgent"]
+
+
+def _numbered_excerpts(text: str, limit: Optional[int] = None) -> tuple[str, list[str]]:
+    lines, excerpts = [], []
+    for sentence in re.split(r"(?<=[.!?।;])\s+|\n+", text.strip()):
+        sentence = " ".join(sentence.split())
+        if not sentence:
+            continue
+        label = f"({len(excerpts) + 1}) "
+        if limit is not None:
+            room = limit - len(label)
+            if room < 16:
+                break
+            if len(sentence) > room:
+                sentence = sentence[:room].rsplit(" ", 1)[0]
+                lines.append(label + sentence + "…")
+                excerpts.append(sentence)
+                break
+            limit -= len(label) + len(sentence) + 1
+        lines.append(label + sentence)
+        excerpts.append(sentence)
+    return "\n".join(lines), excerpts
+
+
+def _resolve_passages(numbers: list[int], points: list[NumberedLegalPoint], chunks: list[dict]) -> dict:
+    """Resolve model-local passage numbers and extract quotes from corpus text."""
+    selected = set(numbers) | {point.source_number for point in points}
+    if any(number < 1 or number > len(chunks) for number in selected):
+        raise ValueError("Reference outside supplied passages")
+    legal_points = []
+    for point in points:
+        chunk = chunks[point.source_number - 1]
+        quote = " ".join((point.source_quote or "").split())
+        excerpts = chunk["excerpts"]
+        if point.excerpt_number:
+            if point.excerpt_number > len(excerpts):
+                raise ValueError("Excerpt outside supplied passage")
+            quote = excerpts[point.excerpt_number - 1]
+        elif quote and quote not in " ".join(excerpts):
+            raise ValueError("Quote absent from the cited passage")
+        legal_points.append({
+            "explanation": point.explanation,
+            "heading": point.heading,
+            "source_quote": quote or None,
+            "source_checksum": chunk["content_checksum"],
+        })
+    return {
+        "legal_points": legal_points,
+        "answer_source_checksums": [chunks[i - 1].get("content_checksum") for i in dict.fromkeys(numbers)
+                                   if chunks[i - 1].get("content_checksum")],
+        "cited_references": [{**c, "section_or_paragraph": c.get("section_number")}
+                             for i, c in enumerate(chunks, 1) if i in selected],
+    }
+
+
+_ANSWER_STYLE = (
+    "Lead with one or two plain-language sentences. Address each question in order. When only some parts "
+    "are supported, answer those and identify precisely what is unknown. Never narrate research or "
+    "repeat the summary in the details. For comparisons or complex questions, use distinct legal_points "
+    "with a short descriptive heading, explanation, 1-based source_number and excerpt_number selecting "
+    "the supporting numbered sentence within that source. Do not transcribe quotations. Keep details "
+    "focused on the question. For a definition, omit unasked procedural advice. Explain material "
+    "exceptions. Put the passage numbers for the opening answer in cited_source_numbers. "
+    "For general information leave action lists empty. Use an Advocate advised badge only for a "
+    "personal matter needing professional judgment or an explicit referral. Do not insert a routine referral. "
+)
+
+
 class GroundedLegalAnswerSchema(BaseModel):
     """Pydantic schema enforcing structured, grounded legal synthesis from Gemini."""
 
@@ -890,6 +967,8 @@ class GroundedLegalAnswerSchema(BaseModel):
         default_factory=list,
         description="Actionable, reasonable next steps for the citizen (e.g., issue statutory notice, preserve evidence, consult empanelled advocate).",
     )
+    legal_points: List[NumberedLegalPoint] = Field(default_factory=list)
+    decision_badge: DecisionBadge = "Self-help first"
     limitations_and_missing_facts: List[str] = Field(
         default_factory=list,
         description="Key limitations, missing dates/documents, or jurisdictional facts needed for a full legal assessment.",
@@ -1100,11 +1179,13 @@ class GeminiLLMProvider(BaseLLMProvider):
 
         # 2. Build structured statutory context string
         context_blocks = []
+        context_chunks = []
         for idx, chunk in enumerate(retrieved_chunks, start=1):
             sec = chunk.get("section_number") or "N/A"
             heading = chunk.get("clause_heading") or ""
             title = chunk.get("source_title") or "Indian Statute"
-            text = (chunk.get("chunk_text") or "").strip()
+            text, excerpts = _numbered_excerpts(chunk.get("chunk_text") or "")
+            context_chunks.append({**chunk, "excerpts": excerpts})
             context_blocks.append(
                 f"[Source {idx}]: {title}\n"
                 f"Section/Provision: {sec} ({heading})\n"
@@ -1112,7 +1193,7 @@ class GeminiLLMProvider(BaseLLMProvider):
             )
         context_str = "\n---\n".join(context_blocks)
 
-        system_instruction = self.get_system_instruction(language)
+        system_instruction = self.get_system_instruction(language) + _ANSWER_STYLE
         user_prompt = (
             f"LEGAL QUESTION:\n{query.strip()}\n\n"
             f"RETRIEVED STATUTORY CONTEXT (Strict Source Material):\n{context_str}\n\n"
@@ -1128,24 +1209,23 @@ class GeminiLLMProvider(BaseLLMProvider):
             # 3. Parse and validate JSON structure
             structured_data = self._parse_structured_response(raw_response_text)
 
-            numbers = set(structured_data.cited_source_numbers)
-            if not structured_data.sources_found or not numbers:
+            if not structured_data.sources_found:
                 return insufficient_evidence(language)
-            if any(number < 1 or number > len(retrieved_chunks) for number in numbers):
+            try:
+                evidence = _resolve_passages(structured_data.cited_source_numbers, structured_data.legal_points, context_chunks)
+            except (KeyError, ValueError):
                 return structured_generation_error("generation_error", GENERATION_ERROR_MESSAGE)
-            claimed_references = [
-                {**chunk, "section_or_paragraph": chunk.get("section_number")}
-                for number, chunk in enumerate(retrieved_chunks, start=1)
-                if number in numbers
-            ]
+            if not evidence["cited_references"]:
+                return insufficient_evidence(language)
 
             return {
                 "answer": structured_data.answer,
                 "legal_topic": structured_data.legal_topic,
                 "sources_found": structured_data.sources_found,
-                "cited_references": claimed_references,
+                **evidence,
+                "decision_badge": structured_data.decision_badge,
                 "suggested_next_steps": structured_data.suggested_next_steps,
-                "limitations_and_missing_facts": structured_data.limitations_and_missing_facts,
+                "facts_to_confirm": structured_data.limitations_and_missing_facts,
                 "generation_status": "ok",
                 "generation_error": None,
                 "retry_after_seconds": None,
@@ -1258,16 +1338,8 @@ class GeminiLLMProvider(BaseLLMProvider):
         return self._fallback.explain_legal_document(extracted_text, retrieved_chunks, file_name)
 
 
-class GroqLegalPoint(BaseModel):
-    explanation: str = Field(min_length=1)
-    source_number: int = Field(ge=1)
-
-
-DecisionBadge = Literal["Self-help first", "Advocate advised", "Time-sensitive", "Urgent"]
-
-
 class GroqLegalAnswer(BaseModel):
-    legal_points: List[GroqLegalPoint] = Field(max_length=4)
+    legal_points: List[NumberedLegalPoint] = Field(default_factory=list)
     documents_to_gather: List[str] = Field(default_factory=list, max_length=5)
     facts_to_confirm: List[str] = Field(default_factory=list, max_length=3)
     answer: str = Field(min_length=1)
@@ -1376,30 +1448,31 @@ class GroqLLMProvider(BaseLLMProvider):
             self._output_usage.append((time.monotonic(), max(0, int(tokens))))
 
     @staticmethod
-    def _compact_context(context_chunks: List[Dict[str, Any]]) -> Tuple[str, int]:
+    def _compact_context(context_chunks: List[Dict[str, Any]]) -> Tuple[str, list[dict]]:
         max_chunks = max(1, int(settings.GROQ_MAX_CONTEXT_CHUNKS))
         max_chunk_chars = max(200, int(settings.GROQ_MAX_CHUNK_CHARS))
         max_context_chars = max(500, int(settings.GROQ_MAX_CONTEXT_CHARS))
 
         blocks: List[str] = []
+        visible_chunks = []
         used = 0
         for idx, chunk in enumerate(context_chunks[:max_chunks], start=1):
             act = chunk.get("act") or chunk.get("source_title", "Indian Bare Act")
             sec = chunk.get("section") or chunk.get("section_number", "")
             heading = chunk.get("clause_heading", "")
-            text = re.sub(r"\s+", " ", str(chunk.get("chunk_text") or chunk.get("content") or "")).strip()
-            text = _shorten_at_sentence(text, max_chunk_chars)
-            block = f"[{idx}] {act} | {sec} - {heading}\nTEXT: {text}"
-            remaining = max_context_chars - used
+            header = f"[{idx}] {act} | {sec} - {heading}\nTEXT: "
+            remaining = max_context_chars - used - len(header)
             if remaining < 120:
                 break
-            if len(block) > remaining:
-                block = block[:remaining].rstrip() + "…"
+            text, excerpts = _numbered_excerpts(chunk.get("chunk_text") or chunk.get("content") or "",
+                                               min(remaining, max_chunk_chars))
+            block = header + text
             blocks.append(block)
+            visible_chunks.append({**chunk, "excerpts": excerpts})
             used += len(block) + 2
             if used >= max_context_chars:
                 break
-        return "\n\n".join(blocks), len(blocks)
+        return "\n\n".join(blocks), visible_chunks
 
     @classmethod
     def _compact_history(cls, conversation_context: Optional[Dict[str, Any]]) -> str:
@@ -1438,6 +1511,7 @@ class GroqLLMProvider(BaseLLMProvider):
             "and verified session facts. Never invent a section, case, date, fee, forum, or deadline. If an older law "
             "appears, mention its replacement only when the retrieved text does. Preserve every stated exception or "
             "condition that changes the answer. Give information, not legal advice, and never promise an outcome.\n"
+            f"{_ANSWER_STYLE}\n"
             f"Reply in {target_lang}, except decision_badge which stays in English. Answer the exact question first, "
             "respecting the requested scope and length. When the user asks for only a short answer, put it in answer, "
             "put the passage numbers in cited_source_numbers, and leave every optional section empty. "
@@ -1466,8 +1540,7 @@ class GroqLLMProvider(BaseLLMProvider):
         if not retrieved_chunks:
             return insufficient_evidence(language)
 
-        context_str, visible_sources = self._compact_context(retrieved_chunks)
-        context_chunks = retrieved_chunks[:visible_sources]
+        context_str, context_chunks = self._compact_context(retrieved_chunks)
         history_str = self._compact_history(conversation_context)
         user_prompt = (
             f"CITIZEN INQUIRY: {query}\n\n"
@@ -1478,6 +1551,8 @@ class GroqLLMProvider(BaseLLMProvider):
         timeout = max(1.0, float(settings.GROQ_REQUEST_TIMEOUT_SECONDS))
         max_retries = max(0, int(settings.GROQ_MAX_RETRIES))
         attempt = 0
+        instruction = self._system_prompt(language)
+        shortened = False
 
         while True:
             budget_wait = self._output_budget_wait(max_tokens)
@@ -1503,7 +1578,7 @@ class GroqLLMProvider(BaseLLMProvider):
                     json={
                         "model": self.model_name,
                         "messages": [
-                            {"role": "system", "content": self._system_prompt(language)},
+                            {"role": "system", "content": instruction},
                             {"role": "user", "content": user_prompt},
                         ],
                         "temperature": 0.1,
@@ -1548,41 +1623,29 @@ class GroqLLMProvider(BaseLLMProvider):
                 usage = payload.get("usage") or {}
                 self._record_output_tokens(int(usage.get("completion_tokens") or usage.get("output_tokens") or max_tokens))
                 choice = payload["choices"][0]
+                if choice.get("finish_reason") == "length" and not shortened and attempt < max_retries:
+                    instruction += " Fit the complete JSON in the token limit. Use short paragraphs, cite their sources, and omit optional details."
+                    shortened = True
+                    attempt += 1
+                    continue
                 if choice.get("finish_reason") != "stop":
                     raise ValueError("Groq returned an incomplete legal answer")
                 parsed = GroqLegalAnswer.model_validate_json(choice["message"]["content"])
-                source_numbers = set(parsed.cited_source_numbers)
-                source_numbers.update(point.source_number for point in parsed.legal_points)
-                if not source_numbers:
+                evidence = _resolve_passages(parsed.cited_source_numbers, parsed.legal_points, context_chunks)
+                if not evidence["cited_references"]:
                     return insufficient_evidence(language)
-                if any(number < 1 or number > visible_sources for number in source_numbers):
-                    raise ValueError("Citation refers to a passage outside the supplied context")
-
-                points = [
-                    {
-                        "explanation": point.explanation,
-                        "source_checksum": context_chunks[point.source_number - 1]["content_checksum"],
-                    }
-                    for point in parsed.legal_points
-                ]
-                claimed_refs = [
-                    {**chunk, "section_or_paragraph": chunk.get("section_number")}
-                    for number, chunk in enumerate(context_chunks, start=1)
-                    if number in source_numbers
-                ]
             except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
                 logger.warning("Groq returned an invalid structured answer: %s", type(exc).__name__)
                 return self._structured_error("generation_error", GENERATION_ERROR_MESSAGE)
 
             return {
                 "answer": parsed.answer,
-                "legal_points": points,
+                **evidence,
                 "documents_to_gather": parsed.documents_to_gather,
                 "facts_to_confirm": parsed.facts_to_confirm,
                 "decision_badge": parsed.decision_badge,
                 "next_steps": parsed.next_steps,
                 "deadline": parsed.deadline.model_dump() if parsed.deadline else None,
-                "cited_references": claimed_refs,
                 "sources_found": True,
                 "confidence_level": parsed.confidence_level,
                 "confidence_note": parsed.confidence_note,

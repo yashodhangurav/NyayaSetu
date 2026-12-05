@@ -17,6 +17,6 @@ The [Next.js rewrite](../frontend/next.config.ts) uses server-side `BACKEND_API_
 
 ## Chat and public assets
 
-The [chat page](../frontend/src/app/dashboard/chat/page.tsx) sends messages to the [legal assistant](AI_AND_RAG.md). Replies show the short answer, deadline when available, and numbered actions. The reader can expand cited explanations, documents and missing facts. Keep error recovery and short greetings available when changing the answer layout.
+The [chat page](../frontend/src/app/dashboard/chat/page.tsx) sends messages to the [legal assistant](AI_AND_RAG.md). Replies display the direct answer and supporting explanations in reading order. Numbered references open the matching source excerpt. Readers can follow its recorded publisher link. The chat shows steps or deadlines when relevant and links to the dashboard advocate directory when the API returns the referral action. Referential follow-ups can reuse the previous citation label. Keep error recovery and short greetings available when changing the answer layout.
 
 The [homepage canvas](../frontend/src/components/3d/lady-justice-canvas.tsx) loads `/models/lady-justice/model.glb` on the client. Legacy asset URLs are served through Next.js rewrites. Preserve existing public paths when moving assets.
