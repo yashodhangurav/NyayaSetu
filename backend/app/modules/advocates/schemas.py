@@ -78,6 +78,7 @@ BAR_COUNCIL_ENROLLMENT_PATTERNS: dict[str, re.Pattern] = {
     "Bar Council of Uttar Pradesh": re.compile(r"^UP/\d{1,6}/\d{4}$"),
     "Bar Council of Tamil Nadu": re.compile(r"^TN/\d{1,6}/\d{4}$"),
     "Bar Council of Karnataka": re.compile(r"^KAR/\d{1,6}/\d{4}$"),
+    "Karnataka State Bar Council": re.compile(r"^KAR/\d{1,6}/\d{4}$"),
     "Bar Council of Kerala": re.compile(r"^KER/\d{1,6}/\d{4}$"),
     "Bar Council of West Bengal": re.compile(r"^WB/\d{1,6}/\d{4}$"),
     "Bar Council of Rajasthan": re.compile(r"^RAJ/\d{1,6}/\d{4}$"),
@@ -108,6 +109,7 @@ VALID_STATE_BAR_COUNCILS = [
     "Bar Council of Uttar Pradesh",
     "Bar Council of Tamil Nadu",
     "Bar Council of Karnataka",
+    "Karnataka State Bar Council",
     "Bar Council of Kerala",
     "Bar Council of West Bengal",
     "Bar Council of Rajasthan",
@@ -542,4 +544,46 @@ class AdminPendingAdvocatesResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+class OnboardingDraftUpdate(BaseModel):
+    fields: dict[str, str] = Field(default_factory=dict)
+    step: int = Field(1, ge=1, le=5)
+
+
+class OnboardingSubmitRequest(BaseModel):
+    signature: str = Field(..., min_length=2, max_length=255)
+    consent: bool
+    acknowledgement: bool
+
+
+class ComplaintCreateRequest(BaseModel):
+    reason: str = Field(..., min_length=10, max_length=2000)
+
+
+class CheckReviewRequest(BaseModel):
+    status: str = Field(
+        ...,
+        pattern="^(PENDING|IN_PROGRESS|COMPLETED|ACTION_REQUIRED|INCONCLUSIVE|FAILED|NOT_APPLICABLE)$",
+    )
+    reason: str = Field(..., min_length=1, max_length=2000)
+    remark: Optional[str] = Field(None, max_length=1500)
+    evidence_id: Optional[uuid.UUID] = None
+    source_url: Optional[str] = Field(None, max_length=512)
+    observed_on: Optional[date] = None
+    court: Optional[str] = Field(None, max_length=180)
+    case_reference: Optional[str] = Field(None, max_length=180)
+    appearance: Optional[str] = Field(None, max_length=500)
+
+
+class AdminWorkflowActionRequest(BaseModel):
+    action: str = Field(
+        ...,
+        pattern="^(assign|flag|senior_review|approve|reject|request_correction|suspend|investigate|resolve|reinstate|reverify|purge)$",
+    )
+    reason: str = Field(..., min_length=1, max_length=2000)
+    remark: Optional[str] = Field(None, max_length=1500)
+    reviewer_id: Optional[uuid.UUID] = None
+    complaint_id: Optional[uuid.UUID] = None
+    evidence_id: Optional[uuid.UUID] = None
 

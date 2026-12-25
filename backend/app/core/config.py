@@ -55,6 +55,10 @@ class Settings(BaseSettings):
     APP_VERSION: str = "0.1.0"
     API_V1_PREFIX: str = "/api/v1"
 
+    ADVOCATE_DEMO_ENABLED: bool = False
+    ADVOCATE_SENIOR_REVIEWERS: List[str] = []
+    ADVOCATE_RETENTION_DAYS: int = 90
+
     # Server Bindings
     HOST: str = "0.0.0.0"
     PORT: int = 8000

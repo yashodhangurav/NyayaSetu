@@ -12,6 +12,7 @@ from app.core.errors import BadRequestException, ForbiddenException, NotFoundExc
 from app.core.logging import logger
 from app.modules.admin.models import AuditLog
 from app.modules.advocates.models import AdvocateProfile
+from app.modules.advocates.workflow import eligible_profile_ids
 from app.modules.appointments.models import Appointment
 from app.modules.cases.models import LegalCase
 from app.modules.communication.models import Conversation, Message
@@ -100,6 +101,12 @@ class CommunicationService:
         # Citizen <-> Advocate consultations are allowed
         roles = {current_user.role, target_user.role}
         if roles == {"CITIZEN", "ADVOCATE"}:
+            advocate_user = current_user if current_user.role == "ADVOCATE" else target_user
+            if not await db.scalar(select(AdvocateProfile.id).where(
+                AdvocateProfile.user_id == advocate_user.id,
+                AdvocateProfile.id.in_(eligible_profile_ids()),
+            )):
+                raise ForbiddenException(message="This advocate is unavailable for consultation.")
             return
 
         # If both are CITIZEN or both are ADVOCATE, verify they share an active case or appointment

@@ -12,6 +12,7 @@ from app.core.errors import BadRequestException, ForbiddenException, NotFoundExc
 from app.core.logging import logger
 from app.modules.admin.models import AuditLog
 from app.modules.advocates.models import AdvocateProfile
+from app.modules.advocates.workflow import eligible_profile_ids
 from app.modules.cases.models import LegalCase
 from app.modules.matching.engine import get_matching_engine
 from app.modules.matching.schemas import (
@@ -69,7 +70,7 @@ class MatchingService:
             select(AdvocateProfile, User)
             .join(User, AdvocateProfile.user_id == User.id)
             .where(
-                AdvocateProfile.platform_verification_status == "VERIFIED",
+                AdvocateProfile.id.in_(eligible_profile_ids()),
                 User.is_active == True,
             )
         )
@@ -160,7 +161,9 @@ class MatchingService:
             )
         adv_profile, adv_user = adv_tuple
 
-        if adv_profile.platform_verification_status != "VERIFIED":
+        if not await db.scalar(select(AdvocateProfile.id).where(
+            AdvocateProfile.id == adv_profile.id, AdvocateProfile.id.in_(eligible_profile_ids())
+        )):
             raise BadRequestException(
                 message="Consultation requests can only be sent to platform-verified advocates.",
                 details={"verification_status": adv_profile.platform_verification_status},

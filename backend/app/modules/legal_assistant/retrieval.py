@@ -22,6 +22,12 @@ from app.core.config import settings
 from app.core.logging import logger
 from app.modules.legal_assistant.embedding_provider import get_embedding_provider
 from app.modules.legal_knowledge.models import LegalChunk, LegalSource
+from rag.search.legal_grounding import (
+    classify_authority_tier,
+    detect_jurisdiction_context,
+    extract_section_identifiers,
+    score_section_precision,
+)
 
 
 def cosine_similarity(v1: List[float], v2: List[float]) -> float:
@@ -241,14 +247,18 @@ class LegalRetrievalEngine:
         # 4. Verification Gate Filter: Only verified sources
         stmt = stmt.where(LegalSource.verification_status == "VERIFIED")
 
-        # 5. Territorial Jurisdiction Filter
-        if jurisdiction and jurisdiction.strip():
-            j_clean = jurisdiction.strip().lower()
+        # 5. Territorial Jurisdiction Filter (explicit parameter or state named in query)
+        jurisdiction_ctx = detect_jurisdiction_context(query, jurisdiction)
+        effective_j = jurisdiction_ctx.target_state or (jurisdiction.strip() if jurisdiction else None)
+        if effective_j:
+            j_clean = effective_j.lower()
             stmt = stmt.where(
                 or_(
                     LegalSource.jurisdiction.ilike(f"%{j_clean}%"),
                     LegalSource.jurisdiction == "Union of India",
+                    LegalSource.jurisdiction == "India (Central)",
                     LegalSource.jurisdiction == "Supreme Court of India / Bharat Central",
+                    LegalSource.jurisdiction == "India (Supreme Court / High Courts)",
                 )
             )
 
@@ -296,11 +306,11 @@ class LegalRetrievalEngine:
                 expanded_query += f" {eng_equiv}"
 
         query_tokens = set(re.findall(r"\w+", expanded_query))
-        query_section_nums = set(re.findall(r"\b\d+[a-z]?\b", expanded_query))
+        query_section_ids = extract_section_identifiers(query)
 
         scored_candidates: List[Tuple[float, float, LegalChunk]] = []
 
-        # 8. Hybrid Lexical + Semantic Scoring with Cross-Statute Disambiguation
+        # 8. Hybrid Lexical + Semantic Scoring with Cross-Statute Disambiguation & Strict Section Distinction
         for chunk in candidate_chunks:
             chunk_embedding = chunk.embedding
             if isinstance(chunk_embedding, list):
@@ -319,21 +329,23 @@ class LegalRetrievalEngine:
 
             kw_score = 0.0
 
-            # A. Exact Section Hit with Domain Disambiguation
+            # A. Exact Section Hit with Domain & Suffix Disambiguation (194 != 194C != 194D)
             # Prevents confusing Section 12 of PWDVA with Section 12 of NALSA
-            provision_numbers = set(re.findall(r"\b\d+[a-z]?\b", sec_num))
-            for target_sec in query_section_nums:
-                if target_sec in provision_numbers:
-                    if preferred_short_codes and src_short_code in preferred_short_codes:
-                        # Major boost when both section number AND domain align
-                        kw_score += 0.60
-                    elif not preferred_short_codes:
-                        # Neutral domain
-                        kw_score += 0.40
-                    else:
-                        # Section number matched a DIFFERENT domain (e.g. asking for DV, but hit NALSA sec 12)
-                        # Minimal or zero section boost to prevent cross-statute collision
-                        kw_score += 0.05
+            sec_adj = score_section_precision(query_section_ids, chunk.section_number, src.source_type if src else None)
+            if sec_adj > 0:
+                if preferred_short_codes and src_short_code in preferred_short_codes:
+                    # Major boost when both section number AND domain align
+                    kw_score += 0.60
+                elif not preferred_short_codes:
+                    # Neutral domain
+                    kw_score += 0.45
+                else:
+                    # Section number matched a DIFFERENT domain (e.g. asking for DV, but hit NALSA sec 12)
+                    # Minimal section boost to prevent cross-statute collision
+                    kw_score += 0.05
+            elif sec_adj < 0:
+                # Explicitly penalize matching a different suffix under the same numeric root
+                kw_score = max(0.0, kw_score - 0.30)
 
             # B. Act / Statute explicit mention boost
             if src_short_code and src_short_code.lower() in query_lower:
@@ -387,10 +399,20 @@ class LegalRetrievalEngine:
             seen_sections.add(sec_key)
 
             snippet = (
-                chunk.chunk_text[:280] + "..."
-                if len(chunk.chunk_text) > 280
+                chunk.chunk_text[:900] + "..."
+                if len(chunk.chunk_text) > 900
                 else chunk.chunk_text
             )
+            eff_date = None
+            if src and (src.publication_date or src.last_verified_date):
+                eff_date = str(src.publication_date or src.last_verified_date)
+            auth_level, _ = classify_authority_tier({
+                "doc_type": src.source_type if src else "STATUTE",
+                "act": src.title if src else "",
+                "short_code": src.short_code if src else "",
+                "jurisdiction": src.jurisdiction if src else "Union of India",
+                "clause_heading": chunk.clause_heading,
+            })
 
             top_chunks.append({
                 "chunk_id": str(chunk.id),
@@ -405,6 +427,8 @@ class LegalRetrievalEngine:
                 "relevant_text": snippet,
                 "jurisdiction": src.jurisdiction if src else "Union of India",
                 "document_version": src.document_version if src else "1.0",
+                "effective_date": eff_date,
+                "authority_level": auth_level,
                 "official_source_url": src.official_source_url if src else None,
                 "content_checksum": chunk.content_checksum,
                 "score": round(comp_score, 4),

@@ -127,26 +127,98 @@ def get_specialized_domain_chunks() -> List[StandardizedLegalChunk]:
             "The driving licence of the offender is also liable to suspension or disqualification by the licensing authority."
         ),
         chapter="Chapter XIII: Offences, Penalties and Procedure",
-        topic_tags=["motor vehicles act", "section 185", "drink and drive", "drunk driving", "breath analyser", "traffic fine 10000", "blood alcohol limit", "licence suspension"],
+        effective_date="2019-09-01",
+        source_url="https://www.indiacode.nic.in/handle/123456789/1798",
+        topic_tags=["motor vehicles act", "section 185", "drink and drive", "drunk driving", "breath analyser", "blood alcohol limit", "licence suspension"],
     ))
 
-    # 8. Motor Vehicles Act, 1988 (Sec 194 & Sec 200) - Traffic Violations, Fines, and Compounding
+    # 8a. Motor Vehicles Act, 1988 (Sec 194) - Overloading / Permissible Weight (distinct from 194B/194C/194D)
     chunks.extend(sc.chunk_statute_section(
-        source_id="SRC_MVA_1988",
+        source_id="SRC_MVA_1988_194",
         act="Motor Vehicles Act, 1988",
         short_code="MV_ACT",
-        section="Section 194 & Section 200",
-        clause_heading="Penalties for traffic violations, helmet, seatbelt, and compounding of offences",
+        section="Section 194",
+        clause_heading="Driving vehicle exceeding permissible weight (overloading)",
         section_text=(
-            "Section 194B prescribes a penalty of one thousand rupees for driving without wearing a safety belt. "
-            "Section 194C and 194D prescribe a penalty of one thousand rupees for riding without protective headgear (helmet) and three months disqualification of licence. "
-            "Section 184 penalizes dangerous or rash driving with fines up to five thousand rupees. "
-            "Section 200 authorizes designated police and transport officers to compound specified traffic offences on the spot or through electronic virtual courts / e-challan systems. "
-            "When compounding a traffic fine, police officers must issue an official electronic or physical printed receipt. "
-            "A citizen has the legal right to challenge an erroneous traffic challan before the designated Metropolitan Magistrate or Virtual Court."
+            "Section 194 of the Motor Vehicles Act, 1988 (as amended in 2019) prescribes statutory penalties for driving or allowing a motor vehicle to be driven in contravention of gross vehicle weight or axle weight restrictions under Section 113 or 114. "
+            "The offender is punishable with a statutory minimum fine of twenty thousand rupees and an additional amount of two thousand rupees per tonne of excess load, together with liability to pay charges for off-loading the excess load. "
+            "Refusal to stop and submit the vehicle to weighing under Section 114 attracts a fine of forty thousand rupees."
         ),
         chapter="Chapter XIII: Offences, Penalties and Procedure",
-        topic_tags=["traffic police fine", "challan", "helmet fine 1000", "seatbelt penalty", "section 194", "section 200 compounding", "echallan", "virtual court", "traffic violation"],
+        effective_date="2019-09-01",
+        source_url="https://www.indiacode.nic.in/handle/123456789/1798",
+        topic_tags=["motor vehicles act", "section 194", "overloading", "excess weight", "goods vehicle", "weighing refusal"],
+    ))
+
+    # 8b. Motor Vehicles Act, 1988 (Sec 194B) - Safety belts and seating of children
+    chunks.extend(sc.chunk_statute_section(
+        source_id="SRC_MVA_1988_194B",
+        act="Motor Vehicles Act, 1988",
+        short_code="MV_ACT",
+        section="Section 194B",
+        clause_heading="Use of safety belts and the seating of children",
+        section_text=(
+            "Section 194B of the Motor Vehicles Act, 1988 (inserted by the Motor Vehicles (Amendment) Act, 2019) mandates that whoever drives a motor vehicle without wearing a safety belt or carries passengers not wearing safety belts shall be punishable with a statutory fine of one thousand rupees. "
+            "Whoever drives a motor vehicle or causes or allows a motor vehicle to be driven with a child who, not having attained the age of fourteen years, is not secured by a safety belt or a child restraint system shall also be punishable with a fine of one thousand rupees."
+        ),
+        chapter="Chapter XIII: Offences, Penalties and Procedure",
+        effective_date="2019-09-01",
+        source_url="https://www.indiacode.nic.in/handle/123456789/1798",
+        topic_tags=["motor vehicles act", "section 194b", "seatbelt", "safety belt", "child restraint", "traffic fine"],
+    ))
+
+    # 8c. Motor Vehicles Act, 1988 (Sec 194C) - Safety measures for motor cycle drivers and pillion riders
+    chunks.extend(sc.chunk_statute_section(
+        source_id="SRC_MVA_1988_194C",
+        act="Motor Vehicles Act, 1988",
+        short_code="MV_ACT",
+        section="Section 194C",
+        clause_heading="Penalty for violation of safety measures for motor cycle drivers and pillion riders (triple riding)",
+        section_text=(
+            "Section 194C of the Motor Vehicles Act, 1988 (inserted by the Motor Vehicles (Amendment) Act, 2019) penalizes any driver of a two-wheeled motor cycle who carries more than one person in addition to himself (contravening Section 128 safety measures for motor cycle drivers and pillion riders). "
+            "The statutory penalty is a fine of one thousand rupees and disqualification for holding a driving licence for a period of three months."
+        ),
+        chapter="Chapter XIII: Offences, Penalties and Procedure",
+        effective_date="2019-09-01",
+        source_url="https://www.indiacode.nic.in/handle/123456789/1798",
+        topic_tags=["motor vehicles act", "section 194c", "triple riding", "pillion rider", "two wheeler safety", "section 128"],
+    ))
+
+    # 8d. Motor Vehicles Act, 1988 (Sec 194D) - Penalty for not wearing protective headgear (helmet)
+    chunks.extend(sc.chunk_statute_section(
+        source_id="SRC_MVA_1988_194D",
+        act="Motor Vehicles Act, 1988",
+        short_code="MV_ACT",
+        section="Section 194D",
+        clause_heading="Penalty for not wearing protective headgear (helmet)",
+        section_text=(
+            "Section 194D of the Motor Vehicles Act, 1988 (inserted by the Motor Vehicles (Amendment) Act, 2019) prescribes that whoever drives a motor cycle or causes or allows a motor cycle to be driven in contravention of the provisions of Section 129 (wearing protective headgear / BIS-certified helmet by driver and pillion rider, subject to statutory exceptions such as Sikhs wearing a turban) "
+            "shall be punishable with a statutory fine of one thousand rupees and shall be disqualified for holding a driving licence for a period of three months. "
+            "This statutory penalty under Section 194D is distinct from state-notified compounding fees under Section 200."
+        ),
+        chapter="Chapter XIII: Offences, Penalties and Procedure",
+        effective_date="2019-09-01",
+        source_url="https://www.indiacode.nic.in/handle/123456789/1798",
+        topic_tags=["motor vehicles act", "section 194d", "helmet", "protective headgear", "section 129", "pillion helmet", "traffic fine"],
+    ))
+
+    # 8e. Motor Vehicles Act, 1988 (Sec 200) - Compounding of traffic offences and State Notifications
+    chunks.extend(sc.chunk_statute_section(
+        source_id="SRC_MVA_1988_200",
+        act="Motor Vehicles Act, 1988",
+        short_code="MV_ACT",
+        section="Section 200",
+        clause_heading="Composition of certain offences and State Government compounding notifications",
+        section_text=(
+            "Section 200 of the Motor Vehicles Act, 1988 empowers the State Government, by notification in the Official Gazette, to authorize officers or authorities and specify the compounding fee for offences punishable under enumerated provisions including Sections 177, 178, 179, 180, 181, 182, 183, 184 (except first clause), 186, 189, 190(2), 192, 194, 194A, 194B, 194C, 194D, 194E, 194F, 196, and 198. "
+            "Where an offence is compounded and the notified compounding amount is paid, no further court prosecution shall be taken against the offender for that offence. "
+            "Because Section 200 delegates compounding fee notification to each State Government, the applicable compounding amount in a specific state depends on that State's current Gazette notification, which may differ from the central statutory fine. "
+            "Citizens may verify or pay e-challans on the official Parivahan e-Challan portal (https://echallan.parivahan.gov.in/) and contest disputed challans before the designated Virtual Court or Magistrate."
+        ),
+        chapter="Chapter XIII: Offences, Penalties and Procedure",
+        effective_date="2019-09-01",
+        source_url="https://www.indiacode.nic.in/handle/123456789/1798",
+        topic_tags=["section 200", "compounding of offences", "state notification", "traffic challan", "echallan", "parivahan", "virtual court"],
     ))
 
     # 9. Bharatiya Nagarik Suraksha Sanhita, 2023 - Section 63, 64 & Section 35 (Court Summons and Notice of Appearance)

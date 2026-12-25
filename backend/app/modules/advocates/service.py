@@ -637,20 +637,23 @@ class AdvocateVerificationService:
         city_filter: Optional[str] = None,
         page: int = 1,
         page_size: int = 20,
+        search: Optional[str] = None,
+        budget: Optional[float] = None,
     ) -> Tuple[List[AdvocateProfile], int]:
         """Return only platform-verified advocates for matching results."""
+        from app.modules.advocates.workflow import eligible_profile_ids
 
         query = (
             select(AdvocateProfile)
             .join(User, AdvocateProfile.user_id == User.id)
-            .where(AdvocateProfile.platform_verification_status == "VERIFIED")
+            .where(AdvocateProfile.id.in_(eligible_profile_ids()))
             .where(User.is_active == True)
         )
 
         count_query = (
             select(func.count(AdvocateProfile.id))
             .join(User, AdvocateProfile.user_id == User.id)
-            .where(AdvocateProfile.platform_verification_status == "VERIFIED")
+            .where(AdvocateProfile.id.in_(eligible_profile_ids()))
             .where(User.is_active == True)
         )
 
@@ -662,11 +665,23 @@ class AdvocateVerificationService:
             query = query.where(AdvocateProfile.city == city_filter)
             count_query = count_query.where(AdvocateProfile.city == city_filter)
 
+        if search:
+            term = search.strip()
+            fields = (User.full_name, AdvocateProfile.primary_practice, AdvocateProfile.city,
+                      AdvocateProfile.district, AdvocateProfile.bar_council_id)
+            from sqlalchemy import or_
+            matches = or_(*(field.icontains(term, autoescape=True) for field in fields))
+            query = query.where(matches)
+            count_query = count_query.where(matches)
+        if budget is not None:
+            query = query.where(AdvocateProfile.fixed_consultation_fee_inr <= budget)
+            count_query = count_query.where(AdvocateProfile.fixed_consultation_fee_inr <= budget)
+
         total_result = await db.execute(count_query)
         total = total_result.scalar() or 0
 
         offset = (page - 1) * page_size
-        query = query.order_by(AdvocateProfile.in_practice_years.desc())
+        query = query.order_by(AdvocateProfile.in_practice_years.desc(), AdvocateProfile.id)
         query = query.offset(offset).limit(page_size)
 
         result = await db.execute(query)

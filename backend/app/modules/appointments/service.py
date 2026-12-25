@@ -13,6 +13,7 @@ from app.core.errors import BadRequestException, ConflictException, ForbiddenExc
 from app.core.logging import logger
 from app.modules.admin.models import AuditLog
 from app.modules.advocates.models import AdvocateProfile
+from app.modules.advocates.workflow import eligible_profile_ids
 from app.modules.appointments.models import Appointment
 from app.modules.appointments.schemas import (
     AppointmentCreateRequest,
@@ -62,7 +63,9 @@ class AppointmentService:
             raise NotFoundException(message=f"Advocate profile '{payload.advocate_id}' not found.")
         adv_profile, adv_user = adv_tuple
 
-        if adv_profile.platform_verification_status != "VERIFIED":
+        if not await db.scalar(select(AdvocateProfile.id).where(
+            AdvocateProfile.id == adv_profile.id, AdvocateProfile.id.in_(eligible_profile_ids())
+        )):
             raise BadRequestException(message="Appointments can only be scheduled with platform-verified advocates.")
 
         # 3. Check for Scheduling Conflicts (Prevent overlapping appointments)

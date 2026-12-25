@@ -7,6 +7,12 @@ from typing import List, Dict, Any, Optional, Tuple
 from rag.search.query_rewriter import LegalQueryRewriter, RewrittenQuery
 from rag.index.bm25_index import LegalBM25Index
 from rag.index.embeddings import MultilingualLegalEmbeddingEngine
+from rag.search.legal_grounding import (
+    analyze_grounding_and_conflicts,
+    chunk_matches_jurisdiction,
+    classify_authority_tier,
+    detect_jurisdiction_context,
+)
 from rag.search.reranker import LegalReranker
 
 
@@ -49,6 +55,7 @@ class LegalHybridSearchEngine:
         Metadata Filter -> Rerank (top 6-8) -> Confidence Gating.
         """
         rewritten: RewrittenQuery = LegalQueryRewriter.rewrite(query)
+        jurisdiction_ctx = detect_jurisdiction_context(query, jurisdiction)
 
         # Immediate out-of-scope gate
         if rewritten.is_out_of_scope:
@@ -61,6 +68,12 @@ class LegalHybridSearchEngine:
                 "confidence_score": 0.0,
                 "confidence_level": "NO_MATCH",
                 "results": [],
+                "jurisdiction_context": {
+                    "target_state": jurisdiction_ctx.target_state,
+                    "needs_state_specific_rules": jurisdiction_ctx.needs_state_specific_rules,
+                },
+                "jurisdiction_notice": None,
+                "conflict_warnings": [],
                 "message": "Query is out of scope of Indian statutory and civil law.",
             }
 
@@ -87,29 +100,19 @@ class LegalHybridSearchEngine:
             chunk_map[cid] = chunk
             rrf_scores[cid] = rrf_scores.get(cid, 0.0) + (1.0 / (RRF_K + rank + 1))
 
-        requested_jurisdiction = (jurisdiction or "").strip().lower()
-        national_jurisdictions = {"india", "union of india", "india (central)"}
-
-        # 4. Apply Metadata Filters (in_force, jurisdiction, doc_type)
+        # 4. Apply Metadata Filters (in_force, jurisdiction, doc_type) and track outdated hits
         filtered_candidates: List[Tuple[Dict[str, Any], float]] = []
+        outdated_candidates: List[Dict[str, Any]] = []
         for cid, score in rrf_scores.items():
             chunk = chunk_map[cid]
 
-            # 0% Repealed-law leakage filter: enforce in_force=True unless explicitly overridden
-            if filter_in_force_only and not chunk.get("in_force", True):
+            if not chunk_matches_jurisdiction(chunk.get("jurisdiction"), jurisdiction_ctx):
                 continue
 
-            chunk_jurisdiction = (chunk.get("jurisdiction") or "").lower()
-            if requested_jurisdiction:
-                is_national = (
-                    chunk_jurisdiction.startswith("india")
-                    or "union of india" in chunk_jurisdiction
-                    or "central" in chunk_jurisdiction
-                    or "supreme court" in chunk_jurisdiction
-                )
-                matches = requested_jurisdiction in chunk_jurisdiction
-                if not is_national and (requested_jurisdiction in national_jurisdictions or not matches):
-                    continue
+            # 0% Repealed-law leakage filter: enforce in_force=True unless explicitly overridden
+            if filter_in_force_only and not chunk.get("in_force", True):
+                outdated_candidates.append(chunk)
+                continue
 
             if doc_type and doc_type.upper() != chunk.get("doc_type", "").upper():
                 continue
@@ -124,8 +127,14 @@ class LegalHybridSearchEngine:
         max_rrf = top_candidates[0][1] if top_candidates else 1.0
         normalized_candidates = [(chunk, (score / max_rrf) if max_rrf > 0 else score) for chunk, score in top_candidates]
 
-        # 5. Rerank top candidates using LegalReranker
-        reranked = LegalReranker.rerank(search_query, normalized_candidates, top_n=top_k)
+        # 5. Rerank top candidates using LegalReranker against original + expanded queries
+        reranked = LegalReranker.rerank(
+            search_query,
+            normalized_candidates,
+            top_n=top_k,
+            original_query=query,
+            jurisdiction_ctx=jurisdiction_ctx,
+        )
 
         if not reranked:
             return {
@@ -137,6 +146,12 @@ class LegalHybridSearchEngine:
                 "confidence_score": 0.0,
                 "confidence_level": "NO_MATCH",
                 "results": [],
+                "jurisdiction_context": {
+                    "target_state": jurisdiction_ctx.target_state,
+                    "needs_state_specific_rules": jurisdiction_ctx.needs_state_specific_rules,
+                },
+                "jurisdiction_notice": None,
+                "conflict_warnings": [],
                 "message": "No confident statutory match found.",
             }
 
@@ -153,6 +168,12 @@ class LegalHybridSearchEngine:
                 "confidence_score": top_score,
                 "confidence_level": "LOW_CONFIDENCE",
                 "results": [],
+                "jurisdiction_context": {
+                    "target_state": jurisdiction_ctx.target_state,
+                    "needs_state_specific_rules": jurisdiction_ctx.needs_state_specific_rules,
+                },
+                "jurisdiction_notice": None,
+                "conflict_warnings": [],
                 "message": "No confident statutory match found for your inquiry.",
             }
 
@@ -162,6 +183,7 @@ class LegalHybridSearchEngine:
         for chunk, score in reranked:
             if score < 0.35:
                 continue
+            auth_level, _ = classify_authority_tier(chunk)
             results_payload.append({
                 "chunk_id": chunk["chunk_id"],
                 "source_id": chunk["source_id"],
@@ -174,12 +196,23 @@ class LegalHybridSearchEngine:
                 "language": chunk.get("language"),
                 "in_force": chunk.get("in_force"),
                 "effective_date": chunk.get("effective_date"),
+                "repealed_by": chunk.get("repealed_by"),
+                "authority_level": auth_level,
+                "version": chunk.get("version"),
                 "content_checksum": chunk.get("content_checksum"),
                 "source_url": chunk.get("source_url"),
                 "topic_tags": chunk.get("topic_tags", []),
                 "chunk_text": chunk["chunk_text"],
                 "relevance_score": score,
             })
+
+        grounding_diag = analyze_grounding_and_conflicts(
+            query=query,
+            retrieved_chunks=results_payload,
+            jurisdiction_ctx=jurisdiction_ctx,
+            outdated_candidates=outdated_candidates,
+            legacy_concordance_detected=rewritten.legacy_concordance_detected,
+        )
 
         return {
             "query": query,
@@ -190,4 +223,12 @@ class LegalHybridSearchEngine:
             "confidence_score": top_score,
             "confidence_level": confidence_level,
             "results": results_payload,
+            "jurisdiction_context": {
+                "target_state": jurisdiction_ctx.target_state,
+                "needs_state_specific_rules": jurisdiction_ctx.needs_state_specific_rules,
+                "has_matching_state_chunk": grounding_diag["has_matching_state_chunk"],
+            },
+            "jurisdiction_notice": grounding_diag["jurisdiction_notice"],
+            "conflict_warnings": grounding_diag["conflict_warnings"],
+            "distinguishes_compounding": grounding_diag["distinguishes_compounding"],
         }

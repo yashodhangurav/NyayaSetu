@@ -17,6 +17,9 @@ export interface CitationItem {
   title: string;
   snippet: string;
   url: string;
+  effectiveDate?: string;
+  jurisdiction?: string;
+  authorityLevel?: string;
 }
 
 export interface AssessmentQuestionItem {
@@ -107,6 +110,8 @@ export interface AssistantAnswer {
   citations: CitationItem[];
   isLowConfidence?: boolean;
   confidenceReason?: string;
+  jurisdictionNotice?: string;
+  conflictWarnings?: string[];
   followUpChips?: string[];
   isEmergency?: boolean;
   language?: "en" | "kn" | "hi";
@@ -223,6 +228,10 @@ interface BackendAskResponse {
     section_or_paragraph?: string;
     clause_heading?: string;
     official_source_url?: string;
+    jurisdiction?: string;
+    document_version?: string;
+    effective_date?: string;
+    authority_level?: string;
     content_checksum?: string;
     relevant_text?: string;
     is_verified_in_corpus?: boolean;
@@ -241,6 +250,8 @@ interface BackendAskResponse {
   } | null;
   confidence_level: string;
   confidence_note?: string | null;
+  jurisdiction_notice?: string | null;
+  conflict_warnings?: string[];
   follow_up_suggestions: string[];
   disclaimer: string;
   retrieved_chunks_count: number;
@@ -306,6 +317,9 @@ export async function getAssistantAnswer(
     title: citation.clause_heading || citation.source_title,
     snippet: citation.relevant_text || "",
     url: citation.official_source_url || "",
+    effectiveDate: citation.effective_date || citation.document_version || undefined,
+    jurisdiction: citation.jurisdiction || undefined,
+    authorityLevel: citation.authority_level || undefined,
   }));
   const legalPoints = (res.legal_points ?? []).flatMap((point) => {
     const citation = citations.find((item) => item.id === point.source_checksum);
@@ -336,6 +350,8 @@ export async function getAssistantAnswer(
     citations,
     isLowConfidence: res.confidence_level === "LOW",
     confidenceReason: res.confidence_note || undefined,
+    jurisdictionNotice: res.jurisdiction_notice || undefined,
+    conflictWarnings: res.conflict_warnings || [],
     followUpChips: res.follow_up_suggestions,
     isEmergency: res.decision_badge === "Urgent" && (/arrest|custody|lockup|assault|violence|emergency|112/i.test(lower) || res.response_type === "URGENT_ASSISTANCE"),
     language: res.detected_language === "hi" || res.detected_language === "kn" ? res.detected_language : "en",

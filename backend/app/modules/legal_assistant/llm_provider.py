@@ -1063,6 +1063,10 @@ class GeminiLLMProvider(BaseLLMProvider):
             "1. STRICT GROUNDING:\n"
             "   - Answer using ONLY the statutory text and legal provisions provided in the CONTEXT.\n"
             "   - For any factual or legal claim, cite the specific statutory section and Act title provided in the context.\n"
+            "   - Treat similarly numbered sections (such as Section 194, 194B, 194C, and 194D) as strictly distinct.\n"
+            "   - Distinguish central statutory penalties from state-notified compounding amounts or rules when state delegation appears.\n"
+            "   - If state-specific rules or notifications are missing for the user's jurisdiction, explicitly state that limitation instead of guessing.\n"
+            "   - Include official government portals only if present in the retrieved context.\n"
             "   - If the CONTEXT does not contain provisions addressing the question, you MUST set 'sources_found': false, "
             "     and state clearly in 'answer' that no verified statutory provisions addressing this specific issue were found.\n\n"
             "2. ZERO FABRICATION & NO HALLUCINATION:\n"
@@ -1184,11 +1188,15 @@ class GeminiLLMProvider(BaseLLMProvider):
             sec = chunk.get("section_number") or "N/A"
             heading = chunk.get("clause_heading") or ""
             title = chunk.get("source_title") or "Indian Statute"
+            juris = chunk.get("jurisdiction") or "Union of India"
+            eff = chunk.get("effective_date") or chunk.get("document_version") or ""
+            url = chunk.get("official_source_url") or ""
             text, excerpts = _numbered_excerpts(chunk.get("chunk_text") or "")
             context_chunks.append({**chunk, "excerpts": excerpts})
             context_blocks.append(
                 f"[Source {idx}]: {title}\n"
                 f"Section/Provision: {sec} ({heading})\n"
+                f"Jurisdiction: {juris}" + (f" | Effective: {eff}" if eff else "") + (f" | URL: {url}" if url else "") + "\n"
                 f"Statutory Text: {text}\n"
             )
         context_str = "\n---\n".join(context_blocks)
@@ -1460,7 +1468,11 @@ class GroqLLMProvider(BaseLLMProvider):
             act = chunk.get("act") or chunk.get("source_title", "Indian Bare Act")
             sec = chunk.get("section") or chunk.get("section_number", "")
             heading = chunk.get("clause_heading", "")
-            header = f"[{idx}] {act} | {sec} - {heading}\nTEXT: "
+            juris = chunk.get("jurisdiction") or "Union of India"
+            eff = chunk.get("effective_date") or chunk.get("document_version") or ""
+            url = chunk.get("official_source_url") or chunk.get("source_url") or ""
+            meta = f"Jurisdiction: {juris}" + (f" | Effective: {eff}" if eff else "") + (f" | URL: {url}" if url else "")
+            header = f"[{idx}] {act} | {sec} - {heading}\n{meta}\nTEXT: "
             remaining = max_context_chars - used - len(header)
             if remaining < 120:
                 break
@@ -1508,9 +1520,14 @@ class GroqLLMProvider(BaseLLMProvider):
         target_lang = "Kannada" if language == "kn" else ("Hindi" if language == "hi" else "English")
         return (
             "You are NyaySetu's legal information assistant for India. Use only the numbered retrieved passages "
-            "and verified session facts. Never invent a section, case, date, fee, forum, or deadline. If an older law "
-            "appears, mention its replacement only when the retrieved text does. Preserve every stated exception or "
-            "condition that changes the answer. Give information, not legal advice, and never promise an outcome.\n"
+            "and verified session facts. Never invent a section, case, date, fee, forum, portal, or deadline. "
+            "Treat similarly numbered provisions (such as Section 194, 194B, 194C, and 194D) as strictly distinct. "
+            "Distinguish central statutory penalties from state-notified compounding fees or rules whenever the passages "
+            "indicate state delegation; if state-specific rules or notifications are absent for the user's state, "
+            "explicitly state that limitation and ask for clarifying details in facts_to_confirm instead of guessing. "
+            "If an older law appears or passages show repealed/conflicting versions, explain that status using the retrieved text. "
+            "Preserve every stated exception or condition that changes the answer. Include official government portals only when present in the passages. "
+            "Give information, not legal advice, and never promise an outcome.\n"
             f"{_ANSWER_STYLE}\n"
             f"Reply in {target_lang}, except decision_badge which stays in English. Answer the exact question first, "
             "respecting the requested scope and length. When the user asks for only a short answer, put it in answer, "

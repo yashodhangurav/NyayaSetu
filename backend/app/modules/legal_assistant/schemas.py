@@ -118,6 +118,8 @@ class CitationItem(BaseModel):
     official_source_url: Optional[str] = Field(None, description="Government gazette, e-Courts, or IndiaCode URL")
     jurisdiction: Optional[str] = Field("Union of India", description="Territorial jurisdiction of the legal source")
     document_version: Optional[str] = Field("1.0", description="Version or effective date information")
+    effective_date: Optional[str] = Field(None, description="Statutory commencement or judgment decision date")
+    authority_level: Optional[str] = Field(None, description="Source authority tier (e.g., CONSTITUTION, SUPREME_COURT, CENTRAL_STATUTE, STATE_STATUTE)")
     relevant_text: Optional[str] = Field(None, description="Verbatim statutory text snippet extracted from source chunk")
     content_checksum: Optional[str] = Field(None, description="SHA-256 checksum of verified source chunk")
     is_verified_in_corpus: bool = Field(True, description="Strictly verified against retrieved knowledge base records")
@@ -173,6 +175,12 @@ class LegalAskResponse(BaseModel):
     retrieved_chunks_count: int
     claim_support: Optional[Dict[str, Any]] = Field(
         default=None, description="Lexical claim-support diagnostics for generated prose"
+    )
+    jurisdiction_notice: Optional[str] = Field(
+        default=None, description="Notice when jurisdiction-specific state rules/notifications are missing or filtered"
+    )
+    conflict_warnings: List[str] = Field(
+        default_factory=list, description="Detected repealed/superseded provisions or statutory vs compounding distinctions"
     )
     evidence_sufficient: bool = Field(True, description="Whether retrieval met configured evidence thresholds")
     retrieval_source: str = Field("NONE", description="Verified database or immutable bundled corpus")

@@ -13,8 +13,7 @@ interface AuthContextType {
   language: Language;
   backendOnline: boolean | null;
   loginCitizen: (phone: string, otp: string) => Promise<boolean>;
-  loginAdvocate: (barEnrolment: string, phone: string, otp: string) => Promise<boolean>;
-  loginWithEmail: (email: string, password: string) => Promise<boolean>;
+  loginWithEmail: (email: string, password: string) => Promise<Role>;
   registerCitizen: (data: {
     fullName: string;
     email: string;
@@ -76,7 +75,7 @@ function formatIndianPhone(phone: string): string {
 }
 
 function mapBackendUserToFrontend(bu: BackendUserResponse): User {
-  const normRole = (bu.role.toLowerCase() === "advocate" ? "advocate" : "citizen") as Role;
+  const normRole: Role = bu.role === "ADMIN" ? "admin" : bu.role === "ADVOCATE" ? "advocate" : "citizen";
   const lang = (["en", "hi", "kn"].includes(bu.preferred_language)
     ? bu.preferred_language
     : "en") as Language;
@@ -149,7 +148,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
   }, [syncBackendProfile]);
 
-  const loginWithEmail = async (email: string, password: string): Promise<boolean> => {
+  const loginWithEmail = async (email: string, password: string): Promise<Role> => {
     const res = await api.post<BackendTokenResponse>("/api/v1/auth/login", {
       email: email.trim(),
       password,
@@ -171,7 +170,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       localStorage.setItem("nyaysetu_lang", mapped.language);
     } catch {}
 
-    return true;
+    return mapped.role;
   };
 
   const registerCitizen = async (data: {
@@ -191,7 +190,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
 
     // Automatically log in after registration
-    return loginWithEmail(data.email, data.password);
+    await loginWithEmail(data.email, data.password);
+    return true;
   };
 
   const registerAdvocate = async (data: {
@@ -223,7 +223,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       preferred_language: data.preferredLanguage || "en",
     });
 
-    const loggedIn = await loginWithEmail(data.email, data.password);
+    await loginWithEmail(data.email, data.password);
     setUser((prev) => {
       if (!prev) return prev;
       const next: User = {
@@ -237,7 +237,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       } catch {}
       return next;
     });
-    return loggedIn;
+    return true;
   };
 
   const loginCitizen = async (phone: string, otp: string): Promise<boolean> => {
@@ -284,69 +284,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       try {
         localStorage.setItem("nyaysetu_user", JSON.stringify(citizenUser));
-      } catch {}
-
-      return true;
-    }
-  };
-
-  const loginAdvocate = async (
-    barEnrolment: string,
-    phone: string,
-    otp: string
-  ): Promise<boolean> => {
-    if (otp !== DEMO_OTP && otp !== "000000") {
-      throw new Error("Invalid verification code. Please enter the 6-digit OTP 123456.");
-    }
-    if (!barEnrolment.trim()) {
-      throw new Error("Please enter your State Bar Council Enrolment Number.");
-    }
-
-    // Try connecting to live backend with standard demo advocate credentials
-    try {
-      const res = await api.post<BackendTokenResponse>("/api/v1/auth/login", {
-        email: "advocate@nyaysetu.in",
-        password: "AdvocatePassword2026",
-      });
-      setStoredTokens(res.access_token, res.refresh_token);
-      const mapped = mapBackendUserToFrontend(res.user);
-      mapped.barEnrolment = barEnrolment.trim().toUpperCase();
-      setUser(mapped);
-      setRole("advocate");
-      setToken(res.access_token);
-      setOnboarded(true);
-      setBackendOnline(true);
-      try {
-        localStorage.setItem("nyaysetu_user", JSON.stringify(mapped));
-        localStorage.setItem("nyaysetu_onboarded", "true");
-      } catch {}
-      return true;
-    } catch {
-      // Backend not running or credentials not seeded: graceful demo session fallback
-      setBackendOnline(false);
-      const advocateUser: User = {
-        id: "adv_user_1",
-        name: "Adv. Ananya Rao",
-        phone: phone ? `+91 ${phone.replace(/\D/g, "").slice(-10)}` : "+91 98450 12345",
-        email: "advocate.ananya@nyaysetu.in",
-        language: "en",
-        city: "Bengaluru",
-        state: "Karnataka",
-        role: "advocate",
-        barEnrolment: barEnrolment.trim().toUpperCase(),
-        createdAt: new Date().toISOString(),
-      };
-
-      const mockToken = "jwt_mock_advocate_" + Date.now();
-      setUser(advocateUser);
-      setRole("advocate");
-      setToken(mockToken);
-      setOnboarded(true);
-      setStoredTokens(mockToken);
-
-      try {
-        localStorage.setItem("nyaysetu_user", JSON.stringify(advocateUser));
-        localStorage.setItem("nyaysetu_onboarded", "true");
       } catch {}
 
       return true;
@@ -407,7 +344,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         language,
         backendOnline,
         loginCitizen,
-        loginAdvocate,
         loginWithEmail,
         registerCitizen,
         registerAdvocate,

@@ -10,6 +10,7 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 from app.core.logging import logger
 from app.modules.legal_assistant.schemas import CitationItem
+from rag.search.legal_grounding import classify_authority_tier, extract_section_identifiers
 
 
 # Stop words are ignored only for the claim-support heuristic; they are never used
@@ -44,9 +45,10 @@ _META_CLAIM_MARKERS = (
 
 def _provisions(text: str) -> Set[str]:
     mentions = set()
+    cleaned = re.sub(r"\([^)]{1,45}\)", "", text.casefold())
     for kind, numbers in re.findall(
         r"\b(section(?:s)?|sec\.?|article(?:s)?|art\.?)\s+(\d+[a-z]?(?:\s*(?:,|&|and|to|-|–)\s*\d+[a-z]?)*)",
-        text.casefold(),
+        cleaned,
     ):
         label = "article" if kind.startswith("art") else "section"
         mentions.update(f"{label} {n}" for n in re.findall(r"\d+[a-z]?", numbers))
@@ -101,10 +103,16 @@ class CitationValidator:
                     provision = f"Section {provision}"
                 authentic_sections.update(_provisions(provision))
                 authentic_sections.update(_provisions(body))
-                snippet = chunk.get("relevant_text") or (body[:280] + "..." if len(body) > 280 else body)
+                snippet = chunk.get("relevant_text") or (body[:900] + "..." if len(body) > 900 else body)
+                auth_level = chunk.get("authority_level")
+                if not auth_level:
+                    auth_level, _ = classify_authority_tier(chunk)
                 verified_citations.append(CitationItem.model_validate({
                     **chunk,
                     "section_or_paragraph": chunk.get("section_number"),
+                    "document_version": str(chunk.get("document_version") or chunk.get("version") or "1.0"),
+                    "effective_date": chunk.get("effective_date"),
+                    "authority_level": auth_level,
                     "relevant_text": snippet,
                     "is_verified_in_corpus": True,
                 }))
@@ -181,6 +189,7 @@ class CitationValidator:
             for chunk in retrieved_chunks
         )
         corpus_tokens = cls._content_tokens(corpus_text)
+        corpus_stems = {tok[:5] for tok in corpus_tokens if len(tok) >= 5}
         supported: List[str] = []
         unsupported: List[str] = []
         for claim in claims:
@@ -191,7 +200,11 @@ class CitationValidator:
             if len(tokens) < 3:
                 # Short transitions and citations carry no independent factual claim.
                 continue
-            overlap = len(tokens & corpus_tokens) / len(tokens)
+            matched = sum(
+                1 for tok in tokens
+                if tok in corpus_tokens or (len(tok) >= 5 and tok[:5] in corpus_stems)
+            )
+            overlap = matched / len(tokens)
             if overlap >= threshold:
                 supported.append(claim)
             else:

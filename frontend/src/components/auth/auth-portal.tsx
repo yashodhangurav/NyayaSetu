@@ -16,6 +16,7 @@ import {
   LogIn,
 } from "lucide-react";
 import { useAuth, DEMO_OTP } from "@/lib/auth-context";
+import { advocateDestination, onboarding } from "@/services/advocate-onboarding";
 import type { Language } from "@/types/citizen";
 import { Logo } from "@/components/ui/logo";
 import { Badge } from "@/components/ui/badge";
@@ -57,7 +58,6 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
 
   const {
     loginCitizen,
-    loginAdvocate,
     loginWithEmail,
     registerCitizen,
     registerAdvocate,
@@ -71,7 +71,6 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
 
   // Login sub-methods
   const [citizenLoginMethod, setCitizenLoginMethod] = useState<"password" | "otp">("password");
-  const [advocateLoginMethod, setAdvocateLoginMethod] = useState<"password" | "otp">("password");
 
   // Shared Login email/password state
   const [loginEmail, setLoginEmail] = useState("");
@@ -97,13 +96,6 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
     information: false,
   });
 
-  // Advocate OTP Login state
-  const [barEnrolmentLogin, setBarEnrolmentLogin] = useState("");
-  const [advocatePhoneLogin, setAdvocatePhoneLogin] = useState("");
-  const [advocateOtpStep, setAdvocateOtpStep] = useState(false);
-  const [advocateDigits, setAdvocateDigits] = useState<string[]>(["", "", "", "", "", ""]);
-  const advocateDigitRefs = useRef<Array<HTMLInputElement | null>>([]);
-
   // Sign Up: Citizen Registration fields
   const [signupFullName, setSignupFullName] = useState("");
   const [signupEmail, setSignupEmail] = useState("");
@@ -123,17 +115,16 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
   const [advPincode, setAdvPincode] = useState("");
 
   useEffect(() => {
-    if (citizenStage !== "otp" && !advocateOtpStep) return;
+    if (citizenStage !== "otp") return;
     if (seconds <= 0) return;
     const timer = setTimeout(() => setSeconds((s) => s - 1), 1000);
     return () => clearTimeout(timer);
-  }, [seconds, citizenStage, advocateOtpStep]);
+  }, [seconds, citizenStage]);
 
   const switchMode = (nextMode: "login" | "signup") => {
     setAuthMode(nextMode);
     setError("");
     setCitizenStage("phone");
-    setAdvocateOtpStep(false);
   };
 
   const handleEmailLoginSubmit = async (e: React.FormEvent) => {
@@ -145,8 +136,14 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
     }
     setLoading(true);
     try {
-      await loginWithEmail(loginEmail, loginPassword);
-      router.push(redirectTarget);
+      const role = await loginWithEmail(loginEmail, loginPassword);
+      if (role === "advocate") {
+        const application = await onboarding.load();
+        const target = advocateDestination(application.status);
+        router.replace(target === "/dashboard" ? redirectTarget : target);
+      } else {
+        router.replace(role === "admin" && redirectTarget === "/dashboard" ? "/dashboard/verification" : redirectTarget);
+      }
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : "Authentication failed. Check your credentials.");
     } finally {
@@ -231,46 +228,6 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
     }
   };
 
-  const handleAdvocateOtpStart = (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    if (!barEnrolmentLogin.trim()) {
-      setError("Please enter your State Bar Council Enrolment Number.");
-      return;
-    }
-    const clean = advocatePhoneLogin.replace(/\D/g, "");
-    if (clean.length < 10) {
-      setError("Please enter your registered 10-digit mobile number.");
-      return;
-    }
-    setLoading(true);
-    setTimeout(() => {
-      setLoading(false);
-      setAdvocateOtpStep(true);
-      setSeconds(30);
-      setTimeout(() => advocateDigitRefs.current[0]?.focus(), 100);
-    }, 300);
-  };
-
-  const handleAdvocateOtpSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError("");
-    const otp = advocateDigits.join("");
-    if (otp.length !== 6) {
-      setError("Please enter the complete 6-digit code.");
-      return;
-    }
-    setLoading(true);
-    try {
-      await loginAdvocate(barEnrolmentLogin, advocatePhoneLogin, otp);
-      router.push(redirectTarget);
-    } catch (err: unknown) {
-      setError(err instanceof Error ? err.message : "Failed to verify advocate credentials.");
-    } finally {
-      setLoading(false);
-    }
-  };
-
   const finishCitizenOnboarding = () => {
     completeOnboarding(selectedLanguage);
     router.push(redirectTarget);
@@ -344,7 +301,7 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
           preferredLanguage: signupLanguage,
         });
       }
-      router.push(redirectTarget);
+      router.replace(activeRole === "advocate" ? "/advocate/onboarding" : redirectTarget);
     } catch (err: unknown) {
       setError(
         err instanceof Error
@@ -1287,39 +1244,6 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
                   </p>
                 </div>
 
-                <div className="flex border-b border-[#e2d5c1] mb-5">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdvocateLoginMethod("password");
-                      setAdvocateOtpStep(false);
-                      setError("");
-                    }}
-                    className={`pb-2.5 text-xs font-sans uppercase tracking-[0.12em] font-medium transition cursor-pointer mr-6 border-b-2 ${
-                      advocateLoginMethod === "password"
-                        ? "border-[#9a6a35] text-[#2a1c12]"
-                        : "border-transparent text-[#85725f] hover:text-[#2a1c12]"
-                    }`}
-                  >
-                    Email & Password
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setAdvocateLoginMethod("otp");
-                      setError("");
-                    }}
-                    className={`pb-2.5 text-xs font-sans uppercase tracking-[0.12em] font-medium transition cursor-pointer border-b-2 ${
-                      advocateLoginMethod === "otp"
-                        ? "border-[#9a6a35] text-[#2a1c12]"
-                        : "border-transparent text-[#85725f] hover:text-[#2a1c12]"
-                    }`}
-                  >
-                    Bar Council OTP
-                  </button>
-                </div>
-
-                {advocateLoginMethod === "password" ? (
                   <form onSubmit={handleEmailLoginSubmit} className="space-y-4">
                     <div className="space-y-1.5">
                       <label
@@ -1378,17 +1302,6 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
                     <div className="flex items-center justify-between pt-1">
                       <button
                         type="button"
-                        onClick={() => {
-                          setLoginEmail("advocate@nyaysetu.in");
-                          setLoginPassword("AdvocatePassword2026");
-                          setError("");
-                        }}
-                        className="text-[11px] text-[#9a6a35] hover:underline cursor-pointer"
-                      >
-                        Quick-Fill Demo Advocate
-                      </button>
-                      <button
-                        type="button"
                         onClick={() => switchMode("signup")}
                         className="text-[11px] font-semibold text-[#2a1c12] hover:text-[#9a6a35] cursor-pointer"
                       >
@@ -1396,101 +1309,6 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
                       </button>
                     </div>
                   </form>
-                ) : !advocateOtpStep ? (
-                  <form onSubmit={handleAdvocateOtpStart} className="space-y-4">
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-sans uppercase tracking-[0.12em] font-medium text-[#5b4a3b]">
-                        State Bar Council Enrolment Number
-                      </label>
-                      <input
-                        placeholder="e.g. KAR/1482/2014 or D/4521/2018"
-                        value={barEnrolmentLogin}
-                        onChange={(e) => setBarEnrolmentLogin(e.target.value.toUpperCase())}
-                        className="flex h-11 w-full rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] px-3.5 py-2 text-sm font-mono text-[#2a1c12] placeholder:text-[#85725f]/60 transition-colors focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
-                        required
-                      />
-                    </div>
-
-                    <div className="space-y-1.5">
-                      <label className="block text-xs font-sans uppercase tracking-[0.12em] font-medium text-[#5b4a3b]">
-                        Registered Mobile Number
-                      </label>
-                      <div className="relative">
-                        <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-semibold text-[#5b4a3b] font-mono">
-                          +91
-                        </span>
-                        <input
-                          placeholder="98450 12345"
-                          value={advocatePhoneLogin}
-                          onChange={(e) =>
-                            setAdvocatePhoneLogin(e.target.value.replace(/[^\d\s]/g, ""))
-                          }
-                          className="flex h-11 w-full rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] pl-12 pr-4 py-2 text-sm text-[#2a1c12] placeholder:text-[#85725f]/60 transition-colors focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
-                          required
-                        />
-                      </div>
-                    </div>
-
-                    {error && (
-                      <div className="rounded-[2px] border border-[#c0392b]/30 bg-[#fdf2f0] p-3 text-xs text-[#c0392b] font-medium">
-                        {error}
-                      </div>
-                    )}
-
-                    <Button
-                      type="submit"
-                      variant="compound"
-                      size="md"
-                      fullWidth
-                      isLoading={loading}
-                    >
-                      Authenticate with Demo OTP
-                    </Button>
-                  </form>
-                ) : (
-                  <form onSubmit={handleAdvocateOtpSubmit} className="space-y-5">
-                    <p className="text-xs sm:text-[13.5px] text-[#5b4a3b]">
-                      Enter the 6-digit verification code (<strong className="font-mono">{DEMO_OTP}</strong>).
-                    </p>
-                    <div className="flex justify-between gap-2">
-                      {advocateDigits.map((digit, i) => (
-                        <input
-                          key={i}
-                          ref={(el) => {
-                            advocateDigitRefs.current[i] = el;
-                          }}
-                          value={digit}
-                          onChange={(e) => {
-                            const val = e.target.value.replace(/\D/g, "");
-                            const next = [...advocateDigits];
-                            next[i] = val.slice(-1);
-                            setAdvocateDigits(next);
-                            if (val && i < 5) advocateDigitRefs.current[i + 1]?.focus();
-                          }}
-                          maxLength={1}
-                          className="h-12 w-11 rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] text-center font-mono text-[20px] font-bold text-[#2a1c12] focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
-                        />
-                      ))}
-                    </div>
-
-                    {error && (
-                      <div className="rounded-[2px] border border-[#c0392b]/30 bg-[#fdf2f0] p-3 text-xs text-[#c0392b]">
-                        {error}
-                      </div>
-                    )}
-
-                    <Button
-                      type="submit"
-                      variant="compound"
-                      size="md"
-                      fullWidth
-                      isLoading={loading}
-                    >
-                      Enter Advocate Workspace
-                    </Button>
-                  </form>
-                )}
-
                 <div className="mt-5 rounded-[2px] border border-[#e2d5c1] bg-[#ebe1d1]/30 p-3 text-xs text-[#5b4a3b] space-y-1">
                   <p className="font-semibold text-[#2a1c12] uppercase tracking-[0.08em] text-[11px]">
                     Bar Council of India Rule 36 Compliance

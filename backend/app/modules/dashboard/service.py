@@ -6,7 +6,9 @@ from typing import List, Optional
 from sqlalchemy import func, or_, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.errors import ForbiddenException
 from app.modules.advocates.models import AdvocateProfile
+from app.modules.advocates.workflow import eligible_profile_ids
 from app.modules.appointments.models import Appointment
 from app.modules.cases.models import CaseMessage, LegalCase
 from app.modules.communication.models import Conversation, Message
@@ -30,6 +32,16 @@ class DashboardService:
 
         # 1. Determine role-specific case filter
         if user.role == "ADVOCATE":
+            eligible = await db.scalar(
+                select(AdvocateProfile.id).where(
+                    AdvocateProfile.user_id == user.id,
+                    AdvocateProfile.id.in_(eligible_profile_ids()),
+                )
+            )
+            if not eligible:
+                raise ForbiddenException(
+                    message="Your advocate application must be approved before accessing the dashboard."
+                )
             adv_profile = await db.scalar(
                 select(AdvocateProfile).where(AdvocateProfile.user_id == user.id)
             )

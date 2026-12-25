@@ -26,6 +26,12 @@ from app.modules.users.models import User
 
 
 from rag.search.hybrid_search import LegalHybridSearchEngine
+from rag.search.legal_grounding import (
+    analyze_grounding_and_conflicts,
+    detect_jurisdiction_context,
+    extract_official_portals,
+)
+from rag.search.query_rewriter import LegalQueryRewriter
 
 # Global singleton hybrid search engine
 _hybrid_engine: Optional[LegalHybridSearchEngine] = None
@@ -72,6 +78,7 @@ async def _question_evidence(db: AsyncSession, payload: LegalAskRequest, query: 
         questions = _QUESTION_BREAK.split(query, maxsplit=payload.max_sources - 1)
     database_available = True
     rankings = []
+    search_diagnostics: list[dict] = []
     for question in questions:
         chunks = []
         if database_available:
@@ -94,11 +101,15 @@ async def _question_evidence(db: AsyncSession, payload: LegalAskRequest, query: 
                 )
             )
             source = "BUNDLED_CORPUS"
+            search_diagnostics.append(search)
             chunks = [{
                 "source_title": c["act"], "source_type": c["doc_type"],
                 "act_or_judgment_identifier": c["source_id"], "section_number": c.get("section"),
                 "clause_heading": c.get("clause_heading"), "chunk_text": c["chunk_text"],
                 "official_source_url": c.get("source_url"), "jurisdiction": c.get("jurisdiction"),
+                "effective_date": c.get("effective_date"),
+                "document_version": c.get("version") or "1.0",
+                "authority_level": c.get("authority_level"),
                 "content_checksum": c.get("content_checksum") or c["chunk_id"],
             } for c in search.get("results", [])]
         rankings.append([(source, chunk) for chunk in chunks])
@@ -114,7 +125,7 @@ async def _question_evidence(db: AsyncSession, payload: LegalAskRequest, query: 
                     selected[key] = chunk
                     sources.add(source)
     origin = "MIXED" if len(sources) > 1 else next(iter(sources), "NONE")
-    return list(selected.values()), origin, database_available
+    return list(selected.values()), origin, database_available, search_diagnostics
 
 
 def get_hybrid_engine() -> LegalHybridSearchEngine:
@@ -183,7 +194,9 @@ class LegalAssistantService:
         query = payload.query
         if payload.previous_source and _FOLLOW_UP.fullmatch(query):
             query = f"{query}\nPrevious source topic: {payload.previous_source}"
-        retrieved_chunks, retrieval_source, database_available = await _question_evidence(db, payload, query)
+        retrieved_chunks, retrieval_source, database_available, search_diagnostics = await _question_evidence(
+            db, payload, query
+        )
         llm = get_llm_provider()
         if not retrieved_chunks:
             llm_output = insufficient_evidence(detected_lang)
@@ -244,12 +257,53 @@ class LegalAssistantService:
         _, unverified_pruned = CitationValidator.validate_and_filter_citations(
             llm_output["answer"], answer_refs, retrieved_chunks,
         )
+        # Verify every legal_point is grounded against its specific cited passage
+        chunk_by_checksum = {
+            c.get("content_checksum"): c for c in retrieved_chunks if c.get("content_checksum")
+        }
+        same_script_chunks = [
+            c for c in retrieved_chunks
+            if (detected_lang == "en")
+            or bool(re.search(r"[\u0900-\u097F\u0C80-\u0CFF]", c.get("chunk_text") or ""))
+        ]
         for point in llm_output.get("legal_points", []):
             point_refs = [ref for ref in refs if ref.get("content_checksum") == point["source_checksum"]]
             _, unsupported = CitationValidator.validate_and_filter_citations(
                 (point.get("heading") or "") + " " + point["explanation"], point_refs, retrieved_chunks,
             )
             unverified_pruned.extend(unsupported)
+            point_chunk = chunk_by_checksum.get(point["source_checksum"])
+            if point_chunk and (
+                detected_lang == "en"
+                or bool(re.search(r"[\u0900-\u097F\u0C80-\u0CFF]", point_chunk.get("chunk_text") or ""))
+            ):
+                _, pt_unsupported, pt_stats = CitationValidator.verify_claim_support(
+                    point["explanation"], [point_chunk], min_overlap=0.20,
+                )
+                if pt_stats["claim_count"] > 0 and pt_stats["support_ratio"] == 0.0:
+                    unverified_pruned.extend(
+                        f"Unsupported claim for {point_chunk.get('source_title')}: {c[:80]}"
+                        for c in pt_unsupported
+                    )
+
+        # Verify main answer prose against its cited passages (and check fallback support across retrieved chunks)
+        answer_chunks = [
+            chunk_by_checksum[cs] for cs in answer_checksums if cs in chunk_by_checksum
+        ] or [
+            chunk_by_checksum[ref["content_checksum"]]
+            for ref in answer_refs
+            if ref.get("content_checksum") in chunk_by_checksum
+        ] or retrieved_chunks
+        _, _, claim_support_stats = CitationValidator.verify_claim_support(
+            llm_output["answer"], answer_chunks, min_overlap=0.25,
+        )
+        if same_script_chunks and claim_support_stats["claim_count"] > 0 and claim_support_stats["support_ratio"] == 0.0:
+            _, _, corpus_support_stats = CitationValidator.verify_claim_support(
+                llm_output["answer"], retrieved_chunks, min_overlap=0.20,
+            )
+            if corpus_support_stats["support_ratio"] == 0.0:
+                unverified_pruned.append("Answer claims lack support in the retrieved legal passages.")
+
         details = []
         for field in ("next_steps", "suggested_next_steps", "documents_to_gather", "facts_to_confirm", "follow_up_suggestions"):
             details.extend(llm_output.get(field) or [])
@@ -267,6 +321,48 @@ class LegalAssistantService:
             llm_output = insufficient_evidence(detected_lang)
             verified_citations = []
             generation_status = llm_output["generation_status"]
+
+        # Grounding, jurisdiction gap, and conflict analysis across retrieved passages
+        rewritten_meta = LegalQueryRewriter.rewrite(payload.query)
+        jurisdiction_ctx = detect_jurisdiction_context(payload.query, payload.jurisdiction)
+        grounding_diag = analyze_grounding_and_conflicts(
+            query=payload.query,
+            retrieved_chunks=retrieved_chunks,
+            jurisdiction_ctx=jurisdiction_ctx,
+            legacy_concordance_detected=rewritten_meta.legacy_concordance_detected,
+        )
+        conflict_warnings = list(grounding_diag["conflict_warnings"])
+        for diag in search_diagnostics:
+            for warn in diag.get("conflict_warnings") or []:
+                if warn not in conflict_warnings:
+                    conflict_warnings.append(warn)
+        jurisdiction_notice = grounding_diag["jurisdiction_notice"]
+
+        # Surface jurisdiction gap notice & official portals supported by retrieved evidence (when not short-format)
+        next_steps = list(llm_output.get("next_steps") or llm_output.get("suggested_next_steps") or [])
+        facts_to_confirm = list(llm_output.get("facts_to_confirm") or [])
+        confidence_note = llm_output.get("confidence_note")
+        if sources_found and not short_answer:
+            if jurisdiction_notice and not confidence_note:
+                confidence_note = jurisdiction_notice
+            if jurisdiction_notice and not any(
+                k in f.lower() for f in facts_to_confirm for k in ("state", "jurisdiction", "notification", "challan")
+            ):
+                if jurisdiction_ctx.target_state:
+                    facts_to_confirm.append(
+                        f"Do you have the official {jurisdiction_ctx.target_state} state Gazette notification or challan/order details?"
+                    )
+                else:
+                    facts_to_confirm.append(
+                        "Which State or Union Territory applies (to check state-notified rules or compounding amounts)?"
+                    )
+            if not (informational and not referral_requested):
+                official_portals = extract_official_portals(retrieved_chunks)
+                if official_portals and next_steps:
+                    existing_steps_text = " ".join(next_steps).lower()
+                    missing_portals = [u for u in official_portals[:2] if u.lower() not in existing_steps_text]
+                    if missing_portals:
+                        next_steps.append(f"Verify official procedures or filings on {', '.join(missing_portals)}.")
 
         # 6. Build DeadlineInfo if provided
         deadline_obj = None
@@ -305,8 +401,6 @@ class LegalAssistantService:
             except Exception:
                 await db.rollback()
 
-        next_steps = llm_output.get("next_steps") or llm_output.get("suggested_next_steps") or []
-
         return LegalAskResponse(
             query=payload.query,
             detected_language=detected_lang,
@@ -321,13 +415,16 @@ class LegalAssistantService:
             unverified_citations_detected=unverified_pruned,
             legal_points=llm_output.get("legal_points", []),
             documents_to_gather=llm_output.get("documents_to_gather", []),
-            facts_to_confirm=llm_output.get("facts_to_confirm", []),
+            facts_to_confirm=facts_to_confirm,
             suggested_next_steps=next_steps,
             deadline=deadline_obj,
             confidence_level=llm_output.get("confidence_level", "HIGH") if sources_found else "LOW",
-            confidence_note=llm_output.get("confidence_note"),
+            confidence_note=confidence_note,
             follow_up_suggestions=llm_output.get("follow_up_suggestions") or [],
             retrieved_chunks_count=len(retrieved_chunks),
+            claim_support=claim_support_stats,
+            jurisdiction_notice=jurisdiction_notice if sources_found else None,
+            conflict_warnings=conflict_warnings if sources_found else [],
             evidence_sufficient=sources_found,
             retrieval_source=retrieval_source,
             generation_status=generation_status,

@@ -18,10 +18,14 @@ from app.modules.advocates.schemas import (
     AdminVerificationListResponse,
     AdvocateApplyRequest,
     AdvocateProfileDetailResponse,
+    ComplaintCreateRequest,
+    OnboardingDraftUpdate,
+    OnboardingSubmitRequest,
     VerificationApplicationRequest,
     VerificationApplicationResponse,
     VerificationDocumentResponse,
 )
+from app.modules.advocates import workflow
 from app.modules.advocates.service import AdvocateVerificationService
 from app.modules.users.models import User
 
@@ -267,4 +271,141 @@ async def advocate_download_own_document(
         media_type=content_type,
         headers={"Content-Disposition": f'inline; filename="{filename}"'},
     )
+
+
+# ──────────────────────────────────────────────────────────────
+# ADVOCATE: Five-Layer Onboarding & Application Tracking
+# ──────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/onboarding",
+    summary="Get Own Advocate Onboarding Application",
+    dependencies=[Depends(require_roles("ADVOCATE"))],
+)
+async def get_onboarding_application(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    review = await workflow.own(db, current_user)
+    return await workflow.view(db, review)
+
+
+@router.patch(
+    "/onboarding",
+    summary="Save Advocate Onboarding Draft",
+    dependencies=[Depends(require_roles("ADVOCATE"))],
+)
+async def save_onboarding_draft(
+    req: OnboardingDraftUpdate,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    review = await workflow.own(db, current_user)
+    return await workflow.save(db, review, current_user, req.fields, req.step)
+
+
+@router.post(
+    "/onboarding/demo",
+    summary="Autofill Demo Advocate Data",
+    dependencies=[Depends(require_roles("ADVOCATE"))],
+)
+async def autofill_onboarding_demo(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    review = await workflow.own(db, current_user)
+    return await workflow.demo(db, review, current_user)
+
+
+@router.post(
+    "/onboarding/documents/{kind}",
+    summary="Upload Onboarding Document",
+    dependencies=[Depends(require_roles("ADVOCATE"))],
+)
+async def upload_onboarding_document(
+    kind: str,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    review = await workflow.own(db, current_user)
+    return await workflow.upload(db, review, current_user, kind, file)
+
+
+@router.delete(
+    "/onboarding/files/{doc_id}",
+    summary="Remove Draft Onboarding Document",
+    dependencies=[Depends(require_roles("ADVOCATE"))],
+)
+async def remove_onboarding_document(
+    doc_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    review = await workflow.own(db, current_user)
+    return await workflow.remove_doc(db, review, current_user, doc_id)
+
+
+@router.get(
+    "/onboarding/files/{doc_id}",
+    summary="Download Private Onboarding Document",
+)
+async def download_onboarding_document(
+    doc_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    from fastapi.responses import Response
+
+    doc = await workflow.private_doc(db, doc_id, current_user)
+    return Response(
+        content=doc.content,
+        media_type=doc.mime,
+        headers={
+            "Content-Disposition": f'inline; filename="{doc.name}"',
+            "Cache-Control": "no-store",
+        },
+    )
+
+
+@router.post(
+    "/onboarding/submit",
+    summary="Submit Advocate Onboarding Application",
+    dependencies=[Depends(require_roles("ADVOCATE"))],
+)
+async def submit_onboarding_application(
+    req: OnboardingSubmitRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    review = await workflow.own(db, current_user)
+    return await workflow.submit(db, review, current_user, req)
+
+
+@router.post(
+    "/onboarding/reapply",
+    summary="Restart Rejected Advocate Application",
+    dependencies=[Depends(require_roles("ADVOCATE"))],
+)
+async def reapply_onboarding_application(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    review = await workflow.own(db, current_user)
+    return await workflow.reapply(db, review, current_user)
+
+
+@router.post(
+    "/{profile_id}/complaints",
+    status_code=status.HTTP_201_CREATED,
+    summary="Report a Concern About an Advocate",
+)
+async def report_advocate_complaint(
+    profile_id: uuid.UUID,
+    req: ComplaintCreateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_active_user),
+):
+    return await workflow.file_complaint(db, profile_id, current_user, req.reason)
 

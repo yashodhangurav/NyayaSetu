@@ -355,6 +355,13 @@ export function CitationChip({ citation }: { citation: Citation }) {
       >
         <div className="space-y-3">
           <p className="text-sm font-semibold text-[#2a1c12]">{citation.title}</p>
+          {(citation.jurisdiction || citation.effectiveDate) && (
+            <p className="text-xs font-mono text-[#7a644e]">
+              {[citation.jurisdiction, citation.effectiveDate ? `Effective: ${citation.effectiveDate}` : null]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          )}
           <blockquote className="rounded-[2px] border-l-2 border-[#9a6a35] bg-[#ebe1d1]/40 px-4 py-3 text-xs leading-relaxed text-[#5b4a3b]">
             {citation.snippet}
           </blockquote>

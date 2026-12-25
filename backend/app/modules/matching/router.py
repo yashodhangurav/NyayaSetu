@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
-from app.modules.advocates.schemas import MatchingAdvocateResponse
+from app.modules.advocates.workflow import public_details
 from app.modules.advocates.service import AdvocateVerificationService
 from app.modules.auth.dependencies import get_current_active_user
 from app.modules.matching.schemas import (
@@ -154,6 +154,8 @@ async def list_consultation_requests(
     ),
 )
 async def search_verified_advocates(
+    q: Optional[str] = Query(None, max_length=120),
+    budget: Optional[float] = Query(None, ge=0),
     practice: Optional[str] = Query(None, description="Filter by primary practice area"),
     city: Optional[str] = Query(None, description="Filter by city"),
     page: int = Query(1, ge=1),
@@ -164,32 +166,19 @@ async def search_verified_advocates(
         db=db,
         practice_filter=practice,
         city_filter=city,
+        search=q,
+        budget=budget,
         page=page,
         page_size=page_size,
     )
 
-    from sqlalchemy import select
-    items = []
-    for adv in advocates:
-        user_result = await db.execute(select(User).where(User.id == adv.user_id))
-        user = user_result.scalar_one_or_none()
-        items.append(
-            MatchingAdvocateResponse(
-                id=adv.id,
-                full_name=user.full_name if user else "Unknown",
-                bar_council_name=adv.bar_council_name,
-                primary_practice=adv.primary_practice,
-                in_practice_years=adv.in_practice_years,
-                city=adv.city,
-                state=adv.state,
-                is_verified=True,
-                fixed_consultation_fee_inr=float(adv.fixed_consultation_fee_inr) if adv.fixed_consultation_fee_inr else None,
-            )
-        )
-
     return {
-        "items": [item.model_dump() for item in items],
+        "items": [await public_details(db, profile.id) for profile in advocates],
         "total": total,
         "page": page,
         "page_size": page_size,
     }
+
+@router.get("/advocates/{profile_id}", summary="Public advocate dossier")
+async def get_public_advocate(profile_id: uuid.UUID, db: AsyncSession = Depends(get_db)):
+    return await public_details(db, profile_id)

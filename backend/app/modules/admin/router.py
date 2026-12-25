@@ -3,11 +3,12 @@
 import uuid
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, File, Query, UploadFile, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.modules.auth.dependencies import get_current_active_user, require_roles
+from app.modules.advocates import review, workflow
 from app.modules.advocates.schemas import (
     AdminDecisionRequest,
     AdminPendingAdvocatesResponse,
@@ -15,7 +16,9 @@ from app.modules.advocates.schemas import (
     AdminVerificationDetailResponse,
     AdminVerificationListResponse,
     AdminVerificationUpdateRequest,
+    AdminWorkflowActionRequest,
     AdvocateProfileDetailResponse,
+    CheckReviewRequest,
 )
 from app.modules.advocates.service import AdvocateVerificationService
 from app.modules.users.models import User
@@ -229,4 +232,84 @@ async def admin_download_document(
         media_type=content_type,
         headers={"Content-Disposition": f'inline; filename="{filename}"'},
     )
+
+
+# ──────────────────────────────────────────────────────────────
+# ADMIN: Five-Layer Advocate Verification Queue & Actions
+# ──────────────────────────────────────────────────────────────
+
+
+@router.get(
+    "/applications",
+    summary="List Advocate Verification Applications (Five-Layer)",
+    dependencies=[Depends(require_roles("ADMIN"))],
+)
+async def list_five_layer_applications(
+    q: Optional[str] = Query(None, max_length=128),
+    status_filter: Optional[str] = Query(None, alias="status"),
+    due: bool = Query(False),
+    offset: int = Query(0, ge=0),
+    limit: int = Query(20, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(get_current_active_user),
+):
+    return await review.queue(db, q, status_filter, due, offset, limit)
+
+
+@router.get(
+    "/applications/{application_id}",
+    summary="Get Advocate Application Dossier (Five-Layer)",
+    dependencies=[Depends(require_roles("ADMIN"))],
+)
+async def get_five_layer_application(
+    application_id: uuid.UUID,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(get_current_active_user),
+):
+    r, _, _ = await review.review_file(db, application_id, admin_user)
+    return await workflow.view(db, r, admin=True)
+
+
+@router.put(
+    "/applications/{application_id}/checks/{key}",
+    summary="Record Individual Verification Check Finding",
+    dependencies=[Depends(require_roles("ADMIN"))],
+)
+async def record_five_layer_check(
+    application_id: uuid.UUID,
+    key: str,
+    req: CheckReviewRequest,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(get_current_active_user),
+):
+    return await review.record_check(db, application_id, key, admin_user, req)
+
+
+@router.post(
+    "/applications/{application_id}/actions",
+    summary="Execute Advocate Application Review Action",
+    dependencies=[Depends(require_roles("ADMIN"))],
+)
+async def execute_five_layer_action(
+    application_id: uuid.UUID,
+    req: AdminWorkflowActionRequest,
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(get_current_active_user),
+):
+    return await review.action(db, application_id, admin_user, req)
+
+
+@router.post(
+    "/applications/{application_id}/evidence",
+    summary="Upload Independent Supporting Verification Evidence",
+    dependencies=[Depends(require_roles("ADMIN"))],
+)
+async def upload_five_layer_evidence(
+    application_id: uuid.UUID,
+    file: UploadFile = File(...),
+    db: AsyncSession = Depends(get_db),
+    admin_user: User = Depends(get_current_active_user),
+):
+    r, _, _ = await review.review_file(db, application_id, admin_user)
+    return await workflow.upload(db, r, admin_user, "evidence", file, admin=True)
 

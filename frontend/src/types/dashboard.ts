@@ -69,6 +69,9 @@ export interface Citation {
   title: string
   snippet: string
   url: string
+  effectiveDate?: string
+  jurisdiction?: string
+  authorityLevel?: string
 }
 
 export interface Message {

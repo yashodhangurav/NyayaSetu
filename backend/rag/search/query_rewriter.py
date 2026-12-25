@@ -192,10 +192,17 @@ SYNONYM_EXPANSIONS: Dict[str, List[str]] = {
     "mact": ["Motor Accidents Claims Tribunal", "Section 166 MV Act", "accident compensation", "limitation 6 months Section 166(3)"],
     "drink and drive": ["Motor Vehicles Act 1988", "Section 185 MVA", "drunk driving", "breath analyser", "fine 10000", "blood alcohol 30mg", "licence suspension"],
     "drunk driving": ["Section 185 Motor Vehicles Act", "breath analyser", "fine 10000", "imprisonment six months", "driving licence disqualification"],
-    "traffic": ["Motor Vehicles Act 1988", "Section 194", "traffic police fine", "challan", "Section 200 compounding", "helmet fine", "seatbelt penalty"],
+    "traffic": ["Motor Vehicles Act 1988", "traffic police fine", "challan", "Section 200 compounding"],
     "challan": ["traffic challan", "Section 200 Motor Vehicles Act", "e-challan parivahan", "virtual court", "compounding fee receipt"],
-    "traffic police": ["Motor Vehicles Act", "Section 194", "traffic challan", "Section 200 compounding", "spot fine receipt"],
-    "traffic fine": ["Motor Vehicles Act Section 194", "Section 200 compounding", "official printed receipt", "virtual court challan"],
+    "traffic police": ["Motor Vehicles Act", "traffic challan", "Section 200 compounding", "spot fine receipt"],
+    "traffic fine": ["Motor Vehicles Act", "Section 200 compounding", "official printed receipt", "virtual court challan"],
+    "helmet": ["Motor Vehicles Act 1988", "Section 194D", "Section 129 protective headgear", "Section 200 compounding"],
+    "headgear": ["Motor Vehicles Act 1988", "Section 194D", "Section 129 protective headgear"],
+    "seatbelt": ["Motor Vehicles Act 1988", "Section 194B", "safety belt"],
+    "safety belt": ["Motor Vehicles Act 1988", "Section 194B", "child restraint"],
+    "triple riding": ["Motor Vehicles Act 1988", "Section 194C", "Section 128 pillion rider"],
+    "pillion": ["Motor Vehicles Act 1988", "Section 194C", "Section 194D", "Section 128"],
+    "overloading": ["Motor Vehicles Act 1988", "Section 194", "permissible weight", "Section 113"],
 
     # ── Summons, Notices & Process ──
     "summon": ["court summons", "Section 63 BNSS", "Section 64 BNSS", "notice of appearance Section 35", "duplicate copy signed", "witness or accused", "warrant prevention"],
@@ -540,6 +547,8 @@ class LegalQueryRewriter:
                 expanded_terms.extend(["Article 22 Constitution", "DK Basu", "Section 35 BNSS", "24 hours magistrate"])
                 domain_tags.add("CRIMINAL_LAW")
                 continue
+            if keyword == "police" and "traffic" in lower and not any(w in lower for w in ("fir", "refuse", "theft", "assault")):
+                continue
             expanded_terms.extend(synonyms[:4])
             if keyword in ["khata", "pahani", "rtc", "mutation", "phodi", "patta", "conversion", "ptcl", "plot", "plot owner", "plot ownership"]:
                 domain_tags.add("LAND_REVENUE")
@@ -563,7 +572,7 @@ class LegalQueryRewriter:
                 domain_tags.add("CONSUMER_PROTECTION")
             elif keyword in ["salary", "termination", "gratuity", "posh", "maternity", "vishaka"]:
                 domain_tags.add("LABOUR_EMPLOYMENT")
-            elif keyword in ["accident", "mact", "drink and drive", "drunk driving", "traffic", "challan", "traffic police", "traffic fine"]:
+            elif keyword in ["accident", "mact", "drink and drive", "drunk driving", "traffic", "challan", "traffic police", "traffic fine", "helmet", "headgear", "seatbelt", "safety belt", "triple riding", "pillion", "overloading"]:
                 domain_tags.add("MOTOR_VEHICLE_LAW")
             elif keyword in ["cybercrime", "otp fraud", "upi", "bank fraud", "data privacy", "dpdpa"]:
                 domain_tags.add("CYBERCRIME")

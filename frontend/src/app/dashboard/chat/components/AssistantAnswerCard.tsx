@@ -162,6 +162,21 @@ export function AssistantAnswerCard({
           </p>
         )}
 
+        {answer.jurisdictionNotice && (
+          <div className="mt-3 rounded-[2px] border border-[#e2d5c1] bg-[#fff8e7] px-3.5 py-2.5 text-sm leading-6 text-[#5b4a3b]">
+            <span className="font-semibold text-[#2a1c12]">Jurisdiction scope: </span>
+            {answer.jurisdictionNotice}
+          </div>
+        )}
+
+        {answer.conflictWarnings && answer.conflictWarnings.length > 0 && (
+          <div className="mt-3 space-y-1 rounded-[2px] border border-[#e2d5c1] bg-[#f4eee4] px-3.5 py-2.5 text-sm leading-6 text-[#5b4a3b]">
+            {answer.conflictWarnings.map((warning, i) => (
+              <p key={i}>{warning}</p>
+            ))}
+          </div>
+        )}
+
         {answer.nextSteps.length > 0 && (
           <section className="mt-5 rounded-[2px] bg-[#f4eee4] px-4 py-4 sm:px-5">
             <h3 className="font-serif text-[21px] leading-tight">What to do next</h3>
@@ -208,6 +223,15 @@ export function AssistantAnswerCard({
                       </summary>
                       <div className="space-y-2 pb-2 text-sm leading-6 text-[#514438]">
                         {source.title !== source.act && <p className="font-medium">{source.title}</p>}
+                        {(source.effectiveDate || source.jurisdiction || source.authorityLevel) && (
+                          <p className="text-xs font-mono text-[#7a644e]">
+                            {[
+                              source.jurisdiction,
+                              source.effectiveDate ? `Effective: ${source.effectiveDate}` : null,
+                              source.authorityLevel ? source.authorityLevel.replace(/_/g, " ") : null,
+                            ].filter(Boolean).join(" · ")}
+                          </p>
+                        )}
                         {[...new Set(quotes.length ? quotes : [source.snippet])].filter(Boolean).map((quote) =>
                           <blockquote key={quote}>{quote}</blockquote>
                         )}

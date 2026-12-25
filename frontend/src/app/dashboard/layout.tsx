@@ -1,6 +1,7 @@
 "use client";
 
 import "./dashboard.css";
+import { DashboardAccessGuard } from "./access-guard";
 
 import * as React from "react";
 import Link from "next/link";
@@ -128,6 +129,7 @@ function SidebarItem({ item, onNavigate }: { item: NavItem; onNavigate?: () => v
 }
 
 function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
+  const { role } = useAuth();
   return (
     <div className="flex h-full flex-col bg-[#fffaf2]">
       <div className="px-5 pt-6 pb-4 border-b border-[#e2d5c1]/60">
@@ -135,6 +137,8 @@ function SidebarContent({ onNavigate }: { onNavigate?: () => void }) {
       </div>
 
       <nav className="flex-1 space-y-6 overflow-y-auto px-3.5 py-5">
+        {role === "admin" && <SidebarItem item={{to: "/dashboard/verification", label: "Advocate verification", icon: ShieldCheck}} onNavigate={onNavigate} />}
+        {role === "advocate" && <SidebarItem item={{to: "/advocate/application", label: "My verification record", icon: ShieldCheck}} onNavigate={onNavigate} />}
         {groups.map((group, gi) => (
           <div key={gi}>
             {group.title && (
@@ -452,16 +456,8 @@ function EmergencyButton() {
 
 function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
-  const router = useRouter();
-  const { user } = useAuth();
   // The AI Legal Assistant owns the viewport: no page scroll and no dashboard footer.
   const isChatPage = pathname === "/dashboard/chat";
-
-  React.useEffect(() => {
-    if (typeof window === "undefined") return;
-    const storedToken = localStorage.getItem("nyaysetu_token");
-    if (!storedToken && !user) router.push("/login");
-  }, [user, router]);
 
   React.useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
@@ -510,6 +506,8 @@ function DashboardShell({ children }: { children: React.ReactNode }) {
 }
 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { token } = useAuth();
   return (
     <DashboardUIProvider>
       <React.Suspense
@@ -521,7 +519,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
           </div>
         }
       >
-        <DashboardShell>{children}</DashboardShell>
+        <DashboardAccessGuard key={pathname + (token ?? "")} pathname={pathname}>
+          <DashboardShell>{children}</DashboardShell>
+        </DashboardAccessGuard>
       </React.Suspense>
     </DashboardUIProvider>
   );

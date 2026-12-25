@@ -3,6 +3,7 @@
 from app.core.database import Base
 from app.modules.admin.models import AuditLog
 from app.modules.advocates.models import AdvocateProfile, AdvocateVerification, AdvocateVerificationApplication
+from app.modules.advocates.workflow_models import AdvocateComplaint, ReviewDocument, ReviewFile
 from app.modules.appointments.models import Appointment
 from app.modules.auth.models import RefreshToken
 from app.modules.cases.models import CaseMessage, LegalCase
@@ -48,5 +49,5 @@ __all__ = [
     "LegalReviewItem",
     "Document",
     "Deadline",
-    "AuditLog",
+    "AuditLog", "ReviewFile", "ReviewDocument", "AdvocateComplaint",
 ]

@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  if (pathname.startsWith("/dashboard")) {
+  if (pathname.startsWith("/dashboard") || pathname.startsWith("/advocate/")) {
     // Let Next.js App Router RSC/prefetch requests pass cleanly so proxy redirects
     // cannot strip ?_rsc and desynchronize Flight chunk streams in Next 16 dev/prod.
     // Direct document requests still redirect here, and DashboardLayout guards soft nav.
@@ -29,5 +29,5 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*"],
+  matcher: ["/dashboard/:path*", "/advocate/:path*"],
 };
