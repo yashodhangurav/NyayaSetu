@@ -69,10 +69,7 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
   // Role selector: 'citizen' (Normal Citizen) vs 'advocate' (Advocate)
   const [activeRole, setActiveRole] = useState<"citizen" | "advocate">("citizen");
 
-  // Login sub-methods
-  const [citizenLoginMethod, setCitizenLoginMethod] = useState<"password" | "otp">("password");
-
-  // Shared Login email/password state
+  // Shared Login email/password state (used for Advocate / Admin login)
   const [loginEmail, setLoginEmail] = useState("");
   const [loginPassword, setLoginPassword] = useState("");
 
@@ -120,6 +117,25 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
     const timer = setTimeout(() => setSeconds((s) => s - 1), 1000);
     return () => clearTimeout(timer);
   }, [seconds, citizenStage]);
+
+  const fillDemoAdvocateSignup = () => {
+    const suffix = String(Math.floor(1000 + Math.random() * 9000));
+    setSignupFullName("Ananya Kamat");
+    setSignupEmail(`ananya.kamat.${suffix}@example.com`);
+    setSignupPhone(`984501${suffix}`);
+    setAdvBarCouncilId(`KAR/${suffix}/2018`);
+    setAdvBarCouncilName("Karnataka State Bar Council");
+    setAdvPracticeYears("7");
+    setAdvPrimaryPractice(PRACTICE_AREAS[0]);
+    setAdvCity("Belagavi");
+    setAdvState("Karnataka");
+    setAdvPincode("590001");
+    setSignupLanguage("en");
+    setSignupPassword("DemoAdvocate@2026");
+    setSignupConfirmPassword("DemoAdvocate@2026");
+    setSignupAcceptedTerms(true);
+    setError("");
+  };
 
   const switchMode = (nextMode: "login" | "signup") => {
     setAuthMode(nextMode);
@@ -417,9 +433,21 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
             {authMode === "signup" && (
               <div>
                 <div className="space-y-1.5 mb-5">
-                  <Badge variant="stamp">
-                    {activeRole === "citizen" ? "New Citizen Registration" : "New Advocate Registration"}
-                  </Badge>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Badge variant="stamp">
+                      {activeRole === "citizen" ? "New Citizen Registration" : "New Advocate Registration"}
+                    </Badge>
+                    {activeRole === "advocate" && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={fillDemoAdvocateSignup}
+                      >
+                        Autofill Demo Data
+                      </Button>
+                    )}
+                  </div>
                   <h1 className="font-serif text-[26px] sm:text-[30px] font-normal tracking-tight text-[#2a1c12] leading-tight">
                     {activeRole === "citizen"
                       ? "Create a Citizen Account"
@@ -765,166 +793,66 @@ export function AuthPortal({ initialMode }: { initialMode: "login" | "signup" })
                         Login to Citizen Portal
                       </h1>
                       <p className="text-xs sm:text-[13.5px] text-[#5b4a3b] leading-relaxed">
-                        Sign in to access AI preliminary case assessments, verified advocate matches, and your matter ledger.
+                        Sign in with your mobile number and OTP to access AI preliminary case assessments, verified advocate matches, and your matter ledger.
                       </p>
                     </div>
 
-                    <div className="flex border-b border-[#e2d5c1] mb-5">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCitizenLoginMethod("password");
-                          setError("");
-                        }}
-                        className={`pb-2.5 text-xs font-sans uppercase tracking-[0.12em] font-medium transition cursor-pointer mr-6 border-b-2 ${
-                          citizenLoginMethod === "password"
-                            ? "border-[#9a6a35] text-[#2a1c12]"
-                            : "border-transparent text-[#85725f] hover:text-[#2a1c12]"
-                        }`}
-                      >
-                        Email & Password
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setCitizenLoginMethod("otp");
-                          setError("");
-                        }}
-                        className={`pb-2.5 text-xs font-sans uppercase tracking-[0.12em] font-medium transition cursor-pointer border-b-2 ${
-                          citizenLoginMethod === "otp"
-                            ? "border-[#9a6a35] text-[#2a1c12]"
-                            : "border-transparent text-[#85725f] hover:text-[#2a1c12]"
-                        }`}
-                      >
-                        Mobile OTP
-                      </button>
-                    </div>
-
-                    {citizenLoginMethod === "password" ? (
-                      <form onSubmit={handleEmailLoginSubmit} className="space-y-4">
-                        <div className="space-y-1.5">
-                          <label
-                            htmlFor="citizen-login-email"
-                            className="block text-xs font-sans uppercase tracking-[0.12em] font-medium text-[#5b4a3b]"
-                          >
-                            Email Address
-                          </label>
+                    <form onSubmit={handlePhoneSubmit} className="space-y-4">
+                      <div className="space-y-1.5">
+                        <label
+                          htmlFor="phone"
+                          className="block text-xs font-sans uppercase tracking-[0.12em] font-medium text-[#5b4a3b]"
+                        >
+                          Indian Mobile Number
+                        </label>
+                        <div className="relative">
+                          <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-semibold text-[#5b4a3b] font-mono">
+                            +91
+                          </span>
                           <input
-                            id="citizen-login-email"
-                            type="email"
-                            autoComplete="email"
-                            placeholder="citizen@nyaysetu.in"
-                            value={loginEmail}
-                            onChange={(e) => setLoginEmail(e.target.value)}
-                            className="flex h-11 w-full rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] px-3.5 py-2 text-sm text-[#2a1c12] placeholder:text-[#85725f]/60 transition-colors focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
-                            required
+                            id="phone"
+                            inputMode="numeric"
+                            autoComplete="tel"
+                            placeholder="98450 12345"
+                            value={phone}
+                            onChange={(e) =>
+                              setPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))
+                            }
+                            className="flex h-11 w-full rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] pl-12 pr-4 py-2 text-sm text-[#2a1c12] placeholder:text-[#85725f]/60 transition-colors focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
                           />
                         </div>
+                        <p className="text-[11px] text-[#85725f]">
+                          Demo mode: enter any 10-digit number and OTP{" "}
+                          <strong className="font-mono text-[#2a1c12]">{DEMO_OTP}</strong>.
+                        </p>
+                      </div>
 
-                        <div className="space-y-1.5">
-                          <label
-                            htmlFor="citizen-login-password"
-                            className="block text-xs font-sans uppercase tracking-[0.12em] font-medium text-[#5b4a3b]"
-                          >
-                            Password
-                          </label>
-                          <input
-                            id="citizen-login-password"
-                            type="password"
-                            autoComplete="current-password"
-                            placeholder="••••••••••••"
-                            value={loginPassword}
-                            onChange={(e) => setLoginPassword(e.target.value)}
-                            className="flex h-11 w-full rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] px-3.5 py-2 text-sm text-[#2a1c12] placeholder:text-[#85725f]/60 transition-colors focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
-                            required
-                          />
+                      {error && (
+                        <div className="rounded-[2px] border border-[#c0392b]/30 bg-[#fdf2f0] p-3 text-xs text-[#c0392b] font-medium">
+                          {error}
                         </div>
+                      )}
 
-                        {error && (
-                          <div className="rounded-[2px] border border-[#c0392b]/30 bg-[#fdf2f0] p-3 text-xs text-[#c0392b] font-medium">
-                            {error}
-                          </div>
-                        )}
+                      <Button
+                        type="submit"
+                        variant="compound"
+                        size="md"
+                        fullWidth
+                        isLoading={loading}
+                      >
+                        Continue with Mobile OTP
+                      </Button>
 
-                        <Button
-                          type="submit"
-                          variant="compound"
-                          size="md"
-                          fullWidth
-                          isLoading={loading}
+                      <div className="flex items-center justify-end pt-1">
+                        <button
+                          type="button"
+                          onClick={() => switchMode("signup")}
+                          className="text-[11px] font-semibold text-[#2a1c12] hover:text-[#9a6a35] cursor-pointer"
                         >
-                          Login as Citizen
-                        </Button>
-
-                        <div className="flex items-center justify-between pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setLoginEmail("citizen@nyaysetu.in");
-                              setLoginPassword("CitizenPassword2026");
-                              setError("");
-                            }}
-                            className="text-[11px] text-[#9a6a35] hover:underline cursor-pointer"
-                          >
-                            Quick-Fill Demo Citizen
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => switchMode("signup")}
-                            className="text-[11px] font-semibold text-[#2a1c12] hover:text-[#9a6a35] cursor-pointer"
-                          >
-                            New citizen? Sign Up →
-                          </button>
-                        </div>
-                      </form>
-                    ) : (
-                      <form onSubmit={handlePhoneSubmit} className="space-y-4">
-                        <div className="space-y-1.5">
-                          <label
-                            htmlFor="phone"
-                            className="block text-xs font-sans uppercase tracking-[0.12em] font-medium text-[#5b4a3b]"
-                          >
-                            Indian Mobile Number
-                          </label>
-                          <div className="relative">
-                            <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-sm font-semibold text-[#5b4a3b] font-mono">
-                              +91
-                            </span>
-                            <input
-                              id="phone"
-                              inputMode="numeric"
-                              autoComplete="tel"
-                              placeholder="98450 12345"
-                              value={phone}
-                              onChange={(e) =>
-                                setPhone(e.target.value.replace(/[^\d\s]/g, "").slice(0, 12))
-                              }
-                              className="flex h-11 w-full rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] pl-12 pr-4 py-2 text-sm text-[#2a1c12] placeholder:text-[#85725f]/60 transition-colors focus:border-[#9a6a35] focus:outline-none focus:ring-1 focus:ring-[#9a6a35]"
-                            />
-                          </div>
-                          <p className="text-[11px] text-[#85725f]">
-                            Demo mode: enter any 10-digit number and OTP{" "}
-                            <strong className="font-mono text-[#2a1c12]">{DEMO_OTP}</strong>.
-                          </p>
-                        </div>
-
-                        {error && (
-                          <div className="rounded-[2px] border border-[#c0392b]/30 bg-[#fdf2f0] p-3 text-xs text-[#c0392b] font-medium">
-                            {error}
-                          </div>
-                        )}
-
-                        <Button
-                          type="submit"
-                          variant="compound"
-                          size="md"
-                          fullWidth
-                          isLoading={loading}
-                        >
-                          Continue with Mobile OTP
-                        </Button>
-                      </form>
-                    )}
+                          New citizen? Sign Up →
+                        </button>
+                      </div>
+                    </form>
 
                     <div className="mt-5 pt-4 border-t border-[#e2d5c1] flex items-center justify-between text-[11px] text-[#85725f]">
                       <span className="flex items-center gap-1.5">

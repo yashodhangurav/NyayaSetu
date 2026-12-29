@@ -114,8 +114,12 @@ async def public_details(db, profile_id):
         raise NotFoundException(message="This advocate is unavailable.")
     p, r, user = result
     return dict(id=p.id, full_name=r.fields.get("full_name",user.full_name), bar_council_name=p.bar_council_name,
-                enrolment=p.bar_council_id, primary_practice=p.primary_practice, secondary_practice=p.secondary_practices or [],
-                courts=p.courts_of_practice or [], languages=p.languages or [], city=p.city, state=p.state,
+                enrolment=p.bar_council_id, enrolment_year=r.fields.get("year", ""),
+                education=r.fields.get("education", ""), bio=p.bio or "",
+                primary_practice=p.primary_practice, secondary_practice=p.secondary_practices or [],
+                courts=p.courts_of_practice or [], languages=p.languages or [],
+                city=p.city, district=p.district or r.fields.get("district", ""), state=p.state,
+                office_address=r.fields.get("office_address", ""), membership=r.fields.get("membership", ""),
                 in_practice_years=p.in_practice_years, modes=split(r.fields.get("modes", "")),
                 availability=r.fields.get("availability", ""), fixed_consultation_fee_inr=p.fixed_consultation_fee_inr,
                 is_verified=True, badges=badges(r))

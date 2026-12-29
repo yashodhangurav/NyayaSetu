@@ -1,4 +1,5 @@
 import { api, getStoredToken } from '@/lib/api-client'
+import { cases as mockCases, deadlines as mockDeadlines } from '@/data/dashboard-mock-data'
 import type { CaseProfile, DashboardSummary, Deadline } from '@/types/dashboard'
 
 interface BackendRecentCase {
@@ -58,17 +59,36 @@ const DEFAULT_EMPTY_SUMMARY: DashboardSummary = {
   total_cases: 0,
 }
 
+function getDemoCitizenSummary(): DashboardSummary {
+  const active = mockCases.filter((c) => c.status === 'active')
+  const closed = mockCases.filter((c) => c.status === 'closed')
+  return {
+    activeCases: active.length,
+    unreadMessages: 3,
+    pendingActions: mockDeadlines.filter((d) => !d.confirmed).length,
+    deadlines: mockDeadlines,
+    recentCase: mockCases[1] ?? mockCases[0],
+    active_cases: active.length,
+    pending_cases: 1,
+    completed_cases: closed.length,
+    total_cases: mockCases.length,
+  }
+}
+
 /**
  * GET /api/v1/dashboard/summary
  * Authoritative backend service deriving metrics exclusively from PostgreSQL records.
- * Incorporates resilient offline fallbacks and handles unauthenticated state gracefully.
+ * Returns realistic demo citizen data for OTP demo sessions (`jwt_mock_*`).
  */
 export async function getDashboardSummary(): Promise<DashboardSummary> {
   const token = getStoredToken()
 
-  // If unauthenticated or running in unseeded mock mode, return standard zero-state metrics
-  if (!token || token.startsWith('jwt_mock_')) {
+  if (!token) {
     return DEFAULT_EMPTY_SUMMARY
+  }
+
+  if (token.startsWith('jwt_mock_')) {
+    return getDemoCitizenSummary()
   }
 
   try {
