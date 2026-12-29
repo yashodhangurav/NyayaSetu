@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useEffect, useState } from "react";
-import { ArrowRight, Briefcase, Clock3, Languages, MapPin, Scale, Video } from "lucide-react";
+import { ArrowRight, BadgeCheck, Briefcase, Clock3, Languages, MapPin, Scale, Star, Video } from "lucide-react";
 import { api, getStoredToken } from "@/lib/api-client";
 import { cases as mockCases } from "@/data/dashboard-mock-data";
 import { Avatar, Badge, Button, Card, Input, Select } from "@/components/dashboard/ui";
@@ -107,13 +108,34 @@ export function AdvocateDirectory({ dashboard = false }: { dashboard?: boolean }
           <div className="space-y-3.5">
             <div className="flex items-start justify-between gap-3 border-b border-[#e2d5c1]/70 pb-3.5">
               <div className="flex min-w-0 items-start gap-3">
-                <Avatar initials={initialsFor(a.full_name)} size="lg" tone="brand" />
+                {a.profile_image_url ? (
+                  <Image
+                    src={a.profile_image_url}
+                    alt={displayName}
+                    width={48}
+                    height={48}
+                    unoptimized
+                    className="size-12 shrink-0 rounded-[2px] border border-[#e2d5c1] object-cover"
+                  />
+                ) : (
+                  <Avatar initials={initialsFor(a.full_name)} size="lg" tone="brand" />
+                )}
                 <div className="min-w-0">
-                  <h2 className="font-serif text-xl text-[#2a1c12] leading-snug">
-                    <Link className="underline decoration-[#d1a46a] underline-offset-4 hover:text-[#9a6a35]" href={dossier(a.id)}>
-                      {displayName}
-                    </Link>
-                  </h2>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h2 className="font-serif text-xl text-[#2a1c12] leading-snug">
+                      <Link className="underline decoration-[#d1a46a] underline-offset-4 hover:text-[#9a6a35]" href={dossier(a.id)}>
+                        {displayName}
+                      </Link>
+                    </h2>
+                    {(a.is_verified || a.badges.length > 0) && (
+                      <span
+                        title="Platform verified"
+                        className="inline-flex items-center gap-1 rounded-[2px] border border-[#e2d5c1] bg-[#dceada]/70 px-1.5 py-0.5 text-[10px] font-sans uppercase tracking-[0.08em] font-semibold text-[#2e7d32]"
+                      >
+                        <BadgeCheck className="size-3" aria-hidden /> Verified
+                      </span>
+                    )}
+                  </div>
                   <p className="mt-0.5 text-xs text-[#5b4a3b] font-mono">{a.enrolment} · {a.bar_council_name}</p>
                 </div>
               </div>
@@ -132,6 +154,12 @@ export function AdvocateDirectory({ dashboard = false }: { dashboard?: boolean }
               <span className="inline-flex items-center gap-1">
                 <MapPin className="size-3.5 text-[#9a6a35]" aria-hidden /> {[a.city, a.state].filter(Boolean).join(", ")}
               </span>
+              {a.rating != null && (
+                <span className="inline-flex items-center gap-1 font-medium text-[#2a1c12]">
+                  <Star className="size-3.5 fill-[#d1a46a] text-[#d1a46a]" aria-hidden /> {a.rating.toFixed(1)}
+                  {a.review_count ? <span className="text-[#85725f] font-normal">({a.review_count})</span> : null}
+                </span>
+              )}
               {a.modes.length > 0 && (
                 <span className="inline-flex items-center gap-1">
                   <Video className="size-3.5 text-[#9a6a35]" aria-hidden /> {a.modes.join(", ")}

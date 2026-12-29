@@ -26,6 +26,10 @@ export interface DirectoryAdvocate {
   fixed_consultation_fee_inr: number | null;
   fee_max_inr?: number | null;
   cases_handled?: number | null;
+  rating?: number | null;
+  review_count?: number | null;
+  profile_image_url?: string | null;
+  is_verified?: boolean;
   badges: VerificationBadge[];
 }
 
@@ -40,6 +44,19 @@ const MODE_LABELS: Record<string, string> = {
   video: "Video",
   phone: "Phone",
   "in-person": "In-person",
+};
+
+const DEMO_PORTRAITS: Record<string, string> = {
+  adv_1: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?auto=format&fit=crop&q=80&w=400",
+  adv_2: "https://images.unsplash.com/photo-1560250097-0b93528c311a?auto=format&fit=crop&q=80&w=400",
+  adv_3: "https://images.unsplash.com/photo-1580489944761-15a19d654956?auto=format&fit=crop&q=80&w=400",
+  adv_4: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=400",
+  adv_5: "https://images.unsplash.com/photo-1551836022-d5d88e9218df?auto=format&fit=crop&q=80&w=400",
+  adv_6: "https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?auto=format&fit=crop&q=80&w=400",
+  adv_7: "https://images.unsplash.com/photo-1594744803329-e58b31de8bf5?auto=format&fit=crop&q=80&w=400",
+  adv_8: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=400",
+  adv_9: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&q=80&w=400",
+  adv_10: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&q=80&w=400",
 };
 
 function toDirectoryAdvocate(adv: Advocate): DirectoryAdvocate {
@@ -65,6 +82,10 @@ function toDirectoryAdvocate(adv: Advocate): DirectoryAdvocate {
     fixed_consultation_fee_inr: adv.feeMin,
     fee_max_inr: adv.feeMax,
     cases_handled: adv.casesHandled,
+    rating: adv.rating,
+    review_count: adv.reviewCount,
+    profile_image_url: DEMO_PORTRAITS[adv.id] || null,
+    is_verified: adv.verified,
     badges: [
       { label: "Documents submitted", date: verifiedDate },
       { label: "Identity checked", date: verifiedDate },

@@ -6,6 +6,7 @@
  */
 
 import { api, getStoredToken } from "@/lib/api-client";
+import { advocates as mockAdvocates } from "@/data/dashboard-mock-data";
 import type { FeedbackEntry } from "@/types/dashboard";
 
 export interface BackendReviewResponse {
@@ -118,6 +119,80 @@ export async function getBookingReview(bookingId: string): Promise<BackendReview
   }
 }
 
+function buildDemoReviews(advocateId: string): AdvocateReviewListResponse {
+  const adv = mockAdvocates.find((a) => a.id === advocateId);
+  const avg = adv?.rating ?? 4.8;
+  const count = adv?.reviewCount ?? 18;
+  const fiveCount = Math.max(1, Math.round(count * 0.72));
+  const fourCount = Math.max(1, Math.round(count * 0.22));
+  const threeCount = Math.max(0, count - fiveCount - fourCount);
+
+  const items: BackendReviewResponse[] = [
+    {
+      id: `rev_${advocateId}_1`,
+      booking_id: "bk_demo_101",
+      reviewer_id: "usr_demo_1",
+      reviewer_name: "Raghavendra S.",
+      advocate_id: advocateId,
+      advocate_name: adv?.name || "Advocate",
+      rating: 5,
+      comment: "Explained the statutory notice timeline and court jurisdiction clearly before any filing. Very structured consultation.",
+      tags: ["Clear Explanation", "Transparent Fees", "Prompt Response"],
+      matter_resolution: "yes",
+      status: "PUBLISHED",
+      created_at: "2026-11-18T10:30:00.000Z",
+    },
+    {
+      id: `rev_${advocateId}_2`,
+      booking_id: "bk_demo_102",
+      reviewer_id: "usr_demo_2",
+      reviewer_name: "Deepa Kulkarni",
+      advocate_id: advocateId,
+      advocate_name: adv?.name || "Advocate",
+      rating: 5,
+      comment: "Reviewed my documents thoroughly and outlined practical next steps without making unrealistic promises.",
+      tags: ["Thorough Document Review", "Practical Guidance"],
+      matter_resolution: "in_progress",
+      status: "PUBLISHED",
+      created_at: "2026-10-29T15:15:00.000Z",
+    },
+    {
+      id: `rev_${advocateId}_3`,
+      booking_id: "bk_demo_103",
+      reviewer_id: "usr_demo_3",
+      reviewer_name: "Mahesh Patil",
+      advocate_id: advocateId,
+      advocate_name: adv?.name || "Advocate",
+      rating: 4,
+      comment: "Helpful video consultation and clear breakdown of applicable Karnataka court procedures.",
+      tags: ["Clear Explanation", "Court Procedure"],
+      matter_resolution: "yes",
+      status: "PUBLISHED",
+      created_at: "2026-10-06T09:45:00.000Z",
+    },
+  ];
+
+  return {
+    items,
+    total: count,
+    page: 1,
+    limit: 20,
+    summary: {
+      advocate_id: advocateId,
+      average_rating: avg,
+      review_count: count,
+      star_distribution: {
+        "5": fiveCount,
+        "4": fourCount,
+        "3": threeCount,
+        "2": 0,
+        "1": 0,
+      },
+      top_tags: ["Clear Explanation", "Transparent Fees", "Prompt Response", "Thorough Document Review"],
+    },
+  };
+}
+
 /**
  * Retrieve verified reviews and rating metrics for an advocate.
  */
@@ -126,6 +201,9 @@ export async function getAdvocateReviews(
   page = 1,
   limit = 20,
 ): Promise<AdvocateReviewListResponse> {
+  if (advocateId.startsWith("adv_")) {
+    return buildDemoReviews(advocateId);
+  }
   const token = getStoredToken();
   if (token && !token.startsWith("jwt_mock_")) {
     try {
@@ -137,17 +215,5 @@ export async function getAdvocateReviews(
     }
   }
 
-  return {
-    items: [],
-    total: 0,
-    page: 1,
-    limit: 20,
-    summary: {
-      advocate_id: advocateId,
-      average_rating: 4.8,
-      review_count: 0,
-      star_distribution: { "5": 0, "4": 0, "3": 0, "2": 0, "1": 0 },
-      top_tags: [],
-    },
-  };
+  return buildDemoReviews(advocateId);
 }
