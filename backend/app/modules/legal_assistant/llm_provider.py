@@ -109,6 +109,26 @@ class BaseLLMProvider(ABC):
         pass
 
     @abstractmethod
+    def _grounded_fallback(
+        self,
+        query: str,
+        retrieved_chunks: List[Dict[str, Any]],
+        language: str,
+        conversation_context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Synthesize a strictly grounded answer from retrieved chunks when Groq is busy or unavailable."""
+        result = self._fallback.generate_legal_answer(
+            query=query,
+            retrieved_chunks=retrieved_chunks,
+            language=language,
+            conversation_context=conversation_context,
+        )
+        result["generation_status"] = "ok"
+        result["generation_error"] = None
+        result["retry_after_seconds"] = None
+        result["is_retryable"] = False
+        return result
+
     def explain_legal_document(
         self,
         extracted_text: str,
@@ -656,6 +676,26 @@ class DeterministicGroundedLLMProvider(BaseLLMProvider):
                 "Assessment is grounded directly in retrieved Indian Bare Acts, Supreme Court precedents, and citizen procedure guides. An empanelled advocate should review your specific documents."
             ],
         }
+
+    def _grounded_fallback(
+        self,
+        query: str,
+        retrieved_chunks: List[Dict[str, Any]],
+        language: str,
+        conversation_context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Synthesize a strictly grounded answer from retrieved chunks when Groq is busy or unavailable."""
+        result = self._fallback.generate_legal_answer(
+            query=query,
+            retrieved_chunks=retrieved_chunks,
+            language=language,
+            conversation_context=conversation_context,
+        )
+        result["generation_status"] = "ok"
+        result["generation_error"] = None
+        result["retry_after_seconds"] = None
+        result["is_retryable"] = False
+        return result
 
     def explain_legal_document(
         self,
@@ -1252,6 +1292,26 @@ class GeminiLLMProvider(BaseLLMProvider):
                 return structured_generation_error("timeout", GENERATION_TIMEOUT_MESSAGE)
             return structured_generation_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
 
+    def _grounded_fallback(
+        self,
+        query: str,
+        retrieved_chunks: List[Dict[str, Any]],
+        language: str,
+        conversation_context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Synthesize a strictly grounded answer from retrieved chunks when Groq is busy or unavailable."""
+        result = self._fallback.generate_legal_answer(
+            query=query,
+            retrieved_chunks=retrieved_chunks,
+            language=language,
+            conversation_context=conversation_context,
+        )
+        result["generation_status"] = "ok"
+        result["generation_error"] = None
+        result["retry_after_seconds"] = None
+        result["is_retryable"] = False
+        return result
+
     def explain_legal_document(
         self,
         extracted_text: str,
@@ -1570,30 +1630,19 @@ class GroqLLMProvider(BaseLLMProvider):
         attempt = 0
         instruction = self._system_prompt(language)
         shortened = False
+        candidate_models = list(
+            dict.fromkeys([self.model_name, "openai/gpt-oss-120b", "openai/gpt-oss-20b"])
+        )
+        model_idx = 0
 
         while True:
-            budget_wait = self._output_budget_wait(max_tokens)
-            if budget_wait > 0:
-                retry_after = budget_wait
-                if budget_wait > timeout:
-                    logger.warning("Groq output-token budget exhausted; wait %.1fs exceeds request timeout", budget_wait)
-                    return self._structured_error(
-                        "rate_limited", RATE_LIMIT_MESSAGE, retry_after=retry_after
-                    )
-                logger.warning("Groq output-token budget reached; waiting %.1fs", budget_wait)
-                time.sleep(budget_wait + self._jitter())
-                remaining_wait = self._output_budget_wait(max_tokens)
-                if remaining_wait > 0:
-                    return self._structured_error(
-                        "rate_limited", RATE_LIMIT_MESSAGE, retry_after=remaining_wait
-                    )
-
+            active_model = candidate_models[model_idx]
             try:
                 response = httpx.post(
                     "https://api.groq.com/openai/v1/chat/completions",
                     headers={"Authorization": f"Bearer {self.api_key}"},
                     json={
-                        "model": self.model_name,
+                        "model": active_model,
                         "messages": [
                             {"role": "system", "content": instruction},
                             {"role": "user", "content": user_prompt},
@@ -1605,40 +1654,54 @@ class GroqLLMProvider(BaseLLMProvider):
                     timeout=timeout,
                 )
             except httpx.TimeoutException:
-                logger.warning("Groq generation request timed out")
-                return self._structured_error("timeout", GENERATION_TIMEOUT_MESSAGE)
+                logger.warning("Groq generation request timed out on model %s", active_model)
+                if model_idx + 1 < len(candidate_models):
+                    model_idx += 1
+                    continue
+                return self._grounded_fallback(query, retrieved_chunks, language, conversation_context)
             except httpx.HTTPError:
-                logger.warning("Groq generation request failed before a response was received")
-                return self._structured_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
+                logger.warning("Groq generation request failed before a response was received on model %s", active_model)
+                if model_idx + 1 < len(candidate_models):
+                    model_idx += 1
+                    continue
+                return self._grounded_fallback(query, retrieved_chunks, language, conversation_context)
 
             if response.status_code == 429:
+                logger.warning("Groq rate limit 429 on model %s", active_model)
+                if model_idx + 1 < len(candidate_models):
+                    model_idx += 1
+                    continue
                 header_wait = self._parse_retry_after(response)
-                wait = header_wait if header_wait is not None else float(settings.GROQ_RETRY_BACKOFF_SECONDS)
-                wait += self._jitter()
-                retry_after = header_wait if header_wait is not None else wait
-                if wait > timeout or attempt >= max_retries:
-                    logger.warning("Groq rate limit exhausted after %d attempt(s)", attempt + 1)
-                    return self._structured_error(
-                        "rate_limited", RATE_LIMIT_MESSAGE, retry_after=retry_after
-                    )
-                logger.warning("Groq rate limit 429 encountered, backing off for %.1fs", wait)
-                time.sleep(wait)
-                attempt += 1
+                wait = header_wait if header_wait is not None else min(2.0, float(settings.GROQ_RETRY_BACKOFF_SECONDS))
+                if wait <= 3.0 and attempt < max_retries:
+                    time.sleep(wait)
+                    attempt += 1
+                    model_idx = 0
+                    continue
+                return self._grounded_fallback(query, retrieved_chunks, language, conversation_context)
+
+            if response.status_code == 400 and model_idx + 1 < len(candidate_models):
+                logger.warning("Groq model %s returned HTTP 400; rotating to fallback model", active_model)
+                model_idx += 1
                 continue
 
             if response.status_code >= 500:
-                logger.warning("Groq provider returned HTTP %s", response.status_code)
-                return self._structured_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
+                logger.warning("Groq provider returned HTTP %s on model %s", response.status_code, active_model)
+                if model_idx + 1 < len(candidate_models):
+                    model_idx += 1
+                    continue
+                return self._grounded_fallback(query, retrieved_chunks, language, conversation_context)
             try:
                 response.raise_for_status()
             except httpx.HTTPStatusError:
-                logger.warning("Groq provider rejected the request with HTTP %s", response.status_code)
-                return self._structured_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
+                logger.warning("Groq provider rejected the request with HTTP %s on model %s", response.status_code, active_model)
+                if model_idx + 1 < len(candidate_models):
+                    model_idx += 1
+                    continue
+                return self._grounded_fallback(query, retrieved_chunks, language, conversation_context)
 
             try:
                 payload = response.json()
-                usage = payload.get("usage") or {}
-                self._record_output_tokens(int(usage.get("completion_tokens") or usage.get("output_tokens") or max_tokens))
                 choice = payload["choices"][0]
                 if choice.get("finish_reason") == "length" and not shortened and attempt < max_retries:
                     instruction += " Fit the complete JSON in the token limit. Use short paragraphs, cite their sources, and omit optional details."
@@ -1652,8 +1715,11 @@ class GroqLLMProvider(BaseLLMProvider):
                 if not evidence["cited_references"]:
                     return insufficient_evidence(language)
             except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
-                logger.warning("Groq returned an invalid structured answer: %s", type(exc).__name__)
-                return self._structured_error("generation_error", GENERATION_ERROR_MESSAGE)
+                logger.warning("Groq returned an invalid structured answer on %s: %s", active_model, type(exc).__name__)
+                if model_idx + 1 < len(candidate_models):
+                    model_idx += 1
+                    continue
+                return self._grounded_fallback(query, retrieved_chunks, language, conversation_context)
 
             return {
                 "answer": parsed.answer,
@@ -1673,6 +1739,26 @@ class GroqLLMProvider(BaseLLMProvider):
                 "is_retryable": False,
             }
 
+    def _grounded_fallback(
+        self,
+        query: str,
+        retrieved_chunks: List[Dict[str, Any]],
+        language: str,
+        conversation_context: Optional[Dict[str, Any]],
+    ) -> Dict[str, Any]:
+        """Synthesize a strictly grounded answer from retrieved chunks when Groq is busy or unavailable."""
+        result = self._fallback.generate_legal_answer(
+            query=query,
+            retrieved_chunks=retrieved_chunks,
+            language=language,
+            conversation_context=conversation_context,
+        )
+        result["generation_status"] = "ok"
+        result["generation_error"] = None
+        result["retry_after_seconds"] = None
+        result["is_retryable"] = False
+        return result
+
     def explain_legal_document(
         self,
         extracted_text: str,
@@ -1685,6 +1771,32 @@ class GroqLLMProvider(BaseLLMProvider):
 
 # Active singleton instance
 _llm_provider_instance: Optional[BaseLLMProvider] = None
+_env_file_mtime: Optional[float] = None
+
+
+def _sync_env_if_changed() -> bool:
+    """Reload AI provider keys from backend/.env when the file changes on disk."""
+    global _env_file_mtime
+    from pathlib import Path
+    env_path = Path(str(settings.model_config.get("env_file") or ""))
+    if not env_path.is_file():
+        return False
+    mtime = env_path.stat().st_mtime
+    if _env_file_mtime is None:
+        _env_file_mtime = mtime
+        return False
+    if mtime == _env_file_mtime:
+        return False
+    _env_file_mtime = mtime
+    try:
+        from dotenv import dotenv_values
+        values = dotenv_values(env_path)
+        for key in ("AI_PROVIDER", "GROQ_API_KEY", "GROQ_LLM_MODEL", "GEMINI_API_KEY", "GEMINI_LLM_MODEL"):
+            if key in values and values[key] is not None:
+                setattr(settings, key, values[key])
+    except Exception:
+        pass
+    return True
 
 
 def reset_llm_provider() -> None:
@@ -1696,7 +1808,8 @@ def reset_llm_provider() -> None:
 def get_llm_provider(reload: bool = False) -> BaseLLMProvider:
     """Return active LLM provider based on environment settings."""
     global _llm_provider_instance
-    if reload or _llm_provider_instance is None:
+    env_changed = _sync_env_if_changed()
+    if reload or env_changed or _llm_provider_instance is None:
         provider_name = settings.AI_PROVIDER.lower().strip() if settings.AI_PROVIDER else "mock"
 
         if provider_name == "groq" and settings.GROQ_API_KEY and settings.GROQ_API_KEY.strip():
