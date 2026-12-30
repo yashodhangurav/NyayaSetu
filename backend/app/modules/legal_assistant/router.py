@@ -5,15 +5,17 @@ import uuid
 from typing import List, Optional
 
 from jwt import InvalidTokenError
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import DBAPIError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.errors import AppException, BadRequestException
 from app.core.security import decode_jwt
 from app.modules.auth.dependencies import oauth2_scheme, require_roles
+from app.modules.legal_assistant.ollama_service import OllamaUnderstandingService
 from app.modules.legal_assistant.schemas import (
     LegalAskRequest,
     LegalAskResponse,
@@ -22,6 +24,7 @@ from app.modules.legal_assistant.schemas import (
     LegalSearchResponse,
     LegalSourceCreate,
     LegalSourceResponse,
+    ProblemUnderstandResponse,
 )
 from app.modules.legal_assistant.observability import rag_observability
 from app.modules.legal_assistant.service import LegalAssistantService, get_hybrid_engine
@@ -63,7 +66,12 @@ async def get_optional_user(
 @alias_router.get("/status", summary="Legal Assistant Module Status")
 async def get_legal_status():
     """Diagnostic health status for Legal Assistant module."""
-    return {"module": "legal_assistant", "status": "initialized", "active": True}
+    return {
+        "module": "legal_assistant",
+        "status": "initialized",
+        "active": True,
+        "ollama": OllamaUnderstandingService.check_health(),
+    }
 
 
 # ──────────────────────────────────────────────────────────────
@@ -136,6 +144,87 @@ async def ask_legal_assistant(
         ip_address=ip_address,
         user_agent=user_agent,
     )
+
+
+# ──────────────────────────────────────────────────────────────
+# 1B. Multimodal Image & Problem Understanding (Ollama Qwen 3.5 4B)
+# ──────────────────────────────────────────────────────────────
+
+
+@router.post(
+    "/understand",
+    response_model=ProblemUnderstandResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Understand Uploaded Images & Multilingual Problem (Qwen 3.5 4B)",
+    description=(
+        "Uses local Ollama Qwen 3.5 4B solely for understanding uploaded images "
+        "(notices, summons, challans, screenshots, photos) and multilingual text/voice transcripts, "
+        "then pairs the understood problem with NyaySetu's grounded Indian statutory retrieval."
+    ),
+)
+@alias_router.post(
+    "/understand",
+    response_model=ProblemUnderstandResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Understand Uploaded Images & Multilingual Problem (Alias)",
+)
+async def understand_problem_multimodal(
+    request: Request,
+    query: Optional[str] = Form(None, max_length=2000),
+    preferred_language: str = Form("auto"),
+    jurisdiction: Optional[str] = Form(None),
+    images: List[UploadFile] = File(default=[]),
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+):
+    cleaned_query = (query or "").strip() or None
+    valid_uploads = [img for img in (images or []) if getattr(img, "filename", None)]
+
+    if not cleaned_query and not valid_uploads:
+        raise BadRequestException(
+            message="Please upload at least one image or enter a problem description / voice transcript."
+        )
+    if len(valid_uploads) > OllamaUnderstandingService.MAX_IMAGES:
+        raise BadRequestException(
+            message=f"You can upload up to {OllamaUnderstandingService.MAX_IMAGES} images per request."
+        )
+
+    image_bytes_list = []
+    for upload in valid_uploads:
+        content_type = (upload.content_type or "").lower()
+        if content_type and not content_type.startswith("image/"):
+            raise BadRequestException(
+                message=f"Unsupported file type '{content_type}' for '{upload.filename}'. Upload PNG, JPG, or WEBP images."
+            )
+        raw = await upload.read()
+        if len(raw) > OllamaUnderstandingService.MAX_IMAGE_BYTES:
+            raise BadRequestException(
+                message=f"Image '{upload.filename}' exceeds the 10 MB size limit."
+            )
+        image_bytes_list.append((raw, upload.filename or "image.png"))
+
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+
+    try:
+        return await LegalAssistantService.understand_problem(
+            db=db,
+            image_bytes_list=image_bytes_list,
+            query=cleaned_query,
+            preferred_language=preferred_language,
+            jurisdiction=jurisdiction,
+            current_user=current_user,
+            ip_address=ip_address,
+            user_agent=user_agent,
+        )
+    except BadRequestException:
+        raise
+    except RuntimeError as exc:
+        raise AppException(
+            message=str(exc),
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            error_code="OLLAMA_UNAVAILABLE",
+        ) from exc
 
 
 # ──────────────────────────────────────────────────────────────

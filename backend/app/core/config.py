@@ -208,6 +208,14 @@ class Settings(BaseSettings):
     RERANKER_PROVIDER: str = "cross_encoder"  # "cross_encoder", "bge", "reciprocal_rank", "none"
     RERANKER_MODEL: str = "BAAI/bge-reranker-large"
 
+    # Local Ollama Configuration (used specifically for multimodal image/problem understanding and multilanguage processing)
+    OLLAMA_ENABLED: bool = True
+    OLLAMA_BASE_URL: str = "http://127.0.0.1:11434"
+    OLLAMA_MODEL: str = "qwen3.5:4b"
+    OLLAMA_TIMEOUT_SECONDS: float = 45.0
+    OLLAMA_MULTILANG_ENABLED: bool = True
+    OLLAMA_VISION_ENABLED: bool = True
+
     # Grounded RAG Retrieval Parameters
     RAG_RELEVANCE_THRESHOLD: float = 0.45
     RAG_SEMANTIC_WEIGHT: float = 0.70

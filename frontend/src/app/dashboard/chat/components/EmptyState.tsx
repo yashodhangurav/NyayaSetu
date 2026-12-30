@@ -45,7 +45,7 @@ export function EmptyState({ onSelectPrompt, userName }: EmptyStateProps) {
         {greeting}. How can we assist your matter today?
       </h2>
       <p className="mt-2 text-xs sm:text-[13.5px] text-[#5b4a3b] leading-relaxed max-w-[560px] mx-auto">
-        Ask statutory questions in English, Kannada, or Hindi. Grounded in central bare acts and Karnataka rules.
+        Ask by text, voice message, or upload an image in English, Hindi, Kannada, Tamil, Telugu, Marathi, Bengali, or any Indian language.
       </p>
 
       {/* 2x2 Starter Cards */}

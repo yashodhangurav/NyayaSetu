@@ -114,11 +114,13 @@ export interface AssistantAnswer {
   conflictWarnings?: string[];
   followUpChips?: string[];
   isEmergency?: boolean;
-  language?: "en" | "kn" | "hi";
+  language?: string;
   generationStatus?: string;
   generationError?: string;
   retryAfterSeconds?: number;
   isRetryable?: boolean;
+  understoodQuery?: string;
+  multilanguageModel?: string;
   // Interactive Problem-Solving Extensions
   responseType?:
   | "DIRECT_ANSWER"
@@ -260,6 +262,8 @@ interface BackendAskResponse {
   retry_after_seconds?: number | null;
   is_retryable?: boolean;
   provider_name?: string | null;
+  understood_query?: string | null;
+  multilanguage_model?: string | null;
   response_type?: AssistantAnswer["responseType"];
   workflow_state?: string;
   conversation_id?: string;
@@ -273,42 +277,60 @@ interface BackendAskResponse {
   available_actions?: string[];
 }
 
-// ---------------------------------------------------------------------------
-// Live Grounded Legal AI Assistant Engine (Live Backend RAG + Groq)
-// ---------------------------------------------------------------------------
-export async function getAssistantAnswer(
-  query: string,
-  preferredLanguage?: string,
-  signal?: AbortSignal,
-  options?: {
-    previousSource?: string;
-    conversationId?: string;
-    caseId?: string;
-    assessmentAnswers?: Record<string, unknown>;
-    actionType?: string;
-    actionPayload?: Record<string, unknown>;
-  },
-): Promise<AssistantAnswer> {
-  const trimmed = query.trim();
-  const lower = trimmed.toLowerCase();
+export interface ProblemUnderstandingEntities {
+  parties: string[];
+  dates: string[];
+  amounts: string[];
+  sections_mentioned: string[];
+  location?: string | null;
+}
 
-  const res = await api.post<BackendAskResponse>("/api/v1/legal/ask", {
-    query: trimmed,
-    preferred_language: preferredLanguage || "en",
-    max_sources: 5,
-    previous_source: options?.previousSource,
-    conversation_id: options?.conversationId,
-    case_id: options?.caseId,
-    assessment_answers: options?.assessmentAnswers,
-    action_type: options?.actionType,
-    action_payload: options?.actionPayload,
-  }, { signal });
+export interface ProblemUnderstandingResult {
+  id: string;
+  understanding: string;
+  detectedLanguage: string;
+  detectedLanguageName: string;
+  targetLanguage: string;
+  targetLanguageName: string;
+  documentOrSceneType: string;
+  extractedText: string;
+  englishProblemSummary: string;
+  englishSearchQuery: string;
+  legalDomain: string;
+  urgency: "immediate" | "time-bound" | "routine";
+  keyEntities: ProblemUnderstandingEntities;
+  clarifyingQuestions: string[];
+  modelUsed: string;
+  imagesProcessed: number;
+  ragAnswer?: AssistantAnswer;
+  disclaimer: string;
+}
 
-  const failure = getAssistantFailureFromResponse(res);
-  if (failure) throw new AssistantServiceError({
-    ...failure, offerAdvocateSearch: res.available_actions?.includes("find_advocate"),
-  });
+interface BackendUnderstandResponse {
+  understanding: string;
+  detected_language: string;
+  detected_language_name: string;
+  target_language: string;
+  target_language_name: string;
+  document_or_scene_type: string;
+  extracted_text: string;
+  english_problem_summary: string;
+  english_search_query: string;
+  legal_domain: string;
+  urgency: "immediate" | "time-bound" | "routine";
+  key_entities: ProblemUnderstandingEntities;
+  clarifying_questions: string[];
+  model_used: string;
+  images_processed: number;
+  rag_answer?: BackendAskResponse | null;
+  disclaimer: string;
+  assessed_at: string;
+}
 
+function mapBackendAskResponseToAssistantAnswer(
+  res: BackendAskResponse,
+  lowerQuery: string,
+): AssistantAnswer {
   const paragraphs = res.answer.split(/\n\s*\n/).map((paragraph) => paragraph.trim()).filter(Boolean);
   const citations = res.citations.map((citation, index) => ({
     id: citation.content_checksum || `cit_${index}`,
@@ -330,7 +352,7 @@ export async function getAssistantAnswer(
 
   return {
     kind: res.kind,
-    id: `ans_${Date.now()}`,
+    id: `ans_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
     decisionBadge: res.decision_badge,
     oneLineSummary: summary,
     answerSources: directSources.size
@@ -353,12 +375,14 @@ export async function getAssistantAnswer(
     jurisdictionNotice: res.jurisdiction_notice || undefined,
     conflictWarnings: res.conflict_warnings || [],
     followUpChips: res.follow_up_suggestions,
-    isEmergency: res.decision_badge === "Urgent" && (/arrest|custody|lockup|assault|violence|emergency|112/i.test(lower) || res.response_type === "URGENT_ASSISTANCE"),
-    language: res.detected_language === "hi" || res.detected_language === "kn" ? res.detected_language : "en",
+    isEmergency: res.decision_badge === "Urgent" && (/arrest|custody|lockup|assault|violence|emergency|112/i.test(lowerQuery) || res.response_type === "URGENT_ASSISTANCE"),
+    language: res.detected_language || "en",
     generationStatus: res.generation_status,
     generationError: res.generation_error ?? undefined,
     retryAfterSeconds: res.retry_after_seconds ?? undefined,
     isRetryable: res.is_retryable,
+    understoodQuery: res.understood_query ?? undefined,
+    multilanguageModel: res.multilanguage_model ?? undefined,
     responseType: res.response_type || "DIRECT_ANSWER",
     workflowState: res.workflow_state || "ASSESSMENT_COMPLETED",
     conversationId: res.conversation_id,
@@ -370,6 +394,101 @@ export async function getAssistantAnswer(
     legalAidInfo: res.legal_aid_info,
     urgentAssistance: res.urgent_assistance,
     availableActions: res.available_actions || [],
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Live Grounded Legal AI Assistant Engine (Live Backend RAG + Groq / Ollama Multilang)
+// ---------------------------------------------------------------------------
+export async function getAssistantAnswer(
+  query: string,
+  preferredLanguage?: string,
+  signal?: AbortSignal,
+  options?: {
+    previousSource?: string;
+    conversationId?: string;
+    caseId?: string;
+    assessmentAnswers?: Record<string, unknown>;
+    actionType?: string;
+    actionPayload?: Record<string, unknown>;
+  },
+): Promise<AssistantAnswer> {
+  const trimmed = query.trim();
+  const lower = trimmed.toLowerCase();
+
+  const res = await api.post<BackendAskResponse>("/api/v1/legal/ask", {
+    query: trimmed,
+    preferred_language: preferredLanguage || "auto",
+    max_sources: 5,
+    previous_source: options?.previousSource,
+    conversation_id: options?.conversationId,
+    case_id: options?.caseId,
+    assessment_answers: options?.assessmentAnswers,
+    action_type: options?.actionType,
+    action_payload: options?.actionPayload,
+  }, { signal });
+
+  const failure = getAssistantFailureFromResponse(res);
+  if (failure) throw new AssistantServiceError({
+    ...failure, offerAdvocateSearch: res.available_actions?.includes("find_advocate"),
+  });
+
+  return mapBackendAskResponseToAssistantAnswer(res, lower);
+}
+
+// ---------------------------------------------------------------------------
+// Multimodal Image & Problem Understanding (Local Ollama Qwen 3.5 4B)
+// ---------------------------------------------------------------------------
+export async function understandProblemWithImages(params: {
+  images: File[];
+  query?: string;
+  preferredLanguage?: string;
+  jurisdiction?: string;
+  signal?: AbortSignal;
+}): Promise<ProblemUnderstandingResult> {
+  const formData = new FormData();
+  for (const image of params.images) {
+    formData.append("images", image);
+  }
+  if (params.query && params.query.trim()) {
+    formData.append("query", params.query.trim());
+  }
+  formData.append("preferred_language", params.preferredLanguage || "auto");
+  if (params.jurisdiction) {
+    formData.append("jurisdiction", params.jurisdiction);
+  }
+
+  const res = await api.upload<BackendUnderstandResponse>("/api/v1/legal/understand", formData, {
+    signal: params.signal,
+  });
+
+  const mappedRag =
+    res.rag_answer && !getAssistantFailureFromResponse(res.rag_answer)
+      ? mapBackendAskResponseToAssistantAnswer(
+          res.rag_answer,
+          (res.english_search_query || params.query || "").toLowerCase(),
+        )
+      : undefined;
+
+  return {
+    id: `und_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+    understanding: res.understanding,
+    detectedLanguage: res.detected_language,
+    detectedLanguageName: res.detected_language_name,
+    targetLanguage: res.target_language,
+    targetLanguageName: res.target_language_name,
+    documentOrSceneType: res.document_or_scene_type,
+    extractedText: res.extracted_text,
+    englishProblemSummary: res.english_problem_summary,
+    englishSearchQuery: res.english_search_query,
+    legalDomain: res.legal_domain,
+    urgency: res.urgency,
+    keyEntities: res.key_entities,
+    clarifyingQuestions: res.clarifying_questions ?? [],
+    modelUsed: res.model_used,
+    imagesProcessed: res.images_processed,
+    ragAnswer: mappedRag,
+    disclaimer: res.disclaimer,
   };
 }
 

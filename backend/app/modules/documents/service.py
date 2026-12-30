@@ -17,6 +17,7 @@ from fastapi import UploadFile
 import jwt
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from starlette.concurrency import run_in_threadpool
 
 from app.core.config import settings
 from app.core.errors import BadRequestException, ForbiddenException, NotFoundException, UnauthorizedException
@@ -33,12 +34,15 @@ from app.modules.documents.schemas import (
     DocumentDownloadTokenResponse,
     DocumentExplanationResponse,
     DocumentResponse,
+    DocumentScanAndExplainResponse,
     DocumentScanResponse,
 )
 from app.modules.legal_assistant.citation_validator import CitationValidator
 from app.modules.legal_assistant.llm_provider import get_llm_provider
+from app.modules.legal_assistant.ollama_service import OllamaUnderstandingService, detect_script_language
 from app.modules.legal_assistant.retrieval import LegalRetrievalEngine
 from app.modules.legal_assistant.schemas import CitationItem
+from app.modules.legal_assistant.service import get_hybrid_engine
 from app.modules.legal_knowledge.ingestion import LegalIngestionService
 from app.modules.legal_knowledge.models import LegalChunk
 from app.modules.users.models import User
@@ -50,11 +54,12 @@ ALLOWED_MIME_TYPES = {
     "application/pdf",
     "image/jpeg",
     "image/png",
+    "image/webp",
     "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     "application/msword",
 }
 
-ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".docx", ".doc"}
+ALLOWED_EXTENSIONS = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".docx", ".doc"}
 # Initial individual upload limit: 10 Megabytes (configurable via settings.STORAGE_MAX_FILE_SIZE_BYTES)
 MAX_FILE_SIZE_BYTES = 10 * 1024 * 1024
 
@@ -82,6 +87,11 @@ def validate_file_content_signature(content: bytes, ext: str, mime_type: str) ->
         if not content.startswith(b"\x89PNG\r\n\x1a\n"):
             raise BadRequestException(
                 message="File content signature does not match PNG format. File appears corrupted or disguised."
+            )
+    elif ext == ".webp":
+        if not (len(content) >= 12 and content[:4] == b"RIFF" and content[8:12] == b"WEBP"):
+            raise BadRequestException(
+                message="File content signature does not match WEBP format. File appears corrupted or disguised."
             )
     elif ext == ".docx":
         if not content.startswith(b"PK\x03\x04"):
@@ -537,12 +547,13 @@ class DocumentService:
             await db.commit()
             raise NotFoundException(message=f"Could not retrieve document bytes from vault: {exc}")
 
-        # 3. Process with real DocumentOCREngine
+        # 3. Process with real DocumentOCREngine (Ollama Vision / RapidOCR / PDF embedded)
         try:
-            ocr_res = DocumentOCREngine.process_document(
-                content=content,
-                file_name=doc.file_name,
-                mime_type=doc.mime_type,
+            ocr_res = await run_in_threadpool(
+                DocumentOCREngine.process_document,
+                content,
+                doc.file_name,
+                doc.mime_type,
             )
 
             doc.processing_status = "completed"
@@ -635,6 +646,238 @@ class DocumentService:
         )
 
     @classmethod
+    async def _retrieve_chunks_for_document(
+        cls,
+        db: AsyncSession,
+        extracted_text: str,
+    ) -> List[dict]:
+        """Retrieve relevant Indian statutory chunks for extracted document text."""
+        search_text = extracted_text[:450]
+        if (
+            not settings.is_testing
+            and OllamaUnderstandingService.is_enabled()
+            and settings.OLLAMA_MULTILANG_ENABLED
+            and detect_script_language(search_text, "en") != "en"
+        ):
+            try:
+                analysis = await run_in_threadpool(
+                    OllamaUnderstandingService.understand_multilanguage_query,
+                    search_text,
+                    "en",
+                )
+                if analysis.english_query.strip():
+                    search_text = analysis.english_query.strip()[:450]
+            except Exception as exc:
+                logger.warning(f"Multilanguage document query translation skipped: {exc}")
+
+        chunk_count_res = await db.execute(select(func.count(LegalChunk.id)))
+        if (chunk_count_res.scalar() or 0) == 0:
+            await LegalIngestionService.seed_curated_corpus(db)
+
+        retrieved_chunks = await LegalRetrievalEngine.retrieve(
+            db=db,
+            query=search_text,
+            max_sources=5,
+        )
+        if not retrieved_chunks:
+            search = await run_in_threadpool(
+                lambda: get_hybrid_engine().search(
+                    query=search_text,
+                    filter_in_force_only=True,
+                    top_k=5,
+                )
+            )
+            retrieved_chunks = [
+                {
+                    "source_title": c["act"],
+                    "source_type": c["doc_type"],
+                    "act_or_judgment_identifier": c["source_id"],
+                    "section_number": c.get("section"),
+                    "clause_heading": c.get("clause_heading"),
+                    "chunk_text": c["chunk_text"],
+                    "official_source_url": c.get("source_url"),
+                    "jurisdiction": c.get("jurisdiction"),
+                    "effective_date": c.get("effective_date"),
+                    "document_version": c.get("version") or "1.0",
+                    "authority_level": c.get("authority_level"),
+                    "content_checksum": c.get("content_checksum") or c["chunk_id"],
+                }
+                for c in search.get("results", [])
+            ]
+        return retrieved_chunks
+
+    @classmethod
+    async def _build_document_explanation(
+        cls,
+        db: AsyncSession,
+        document_id: uuid.UUID,
+        extracted_text: str,
+        file_name: str,
+        preferred_language: str = "en",
+    ) -> DocumentExplanationResponse:
+        """Analyze extracted document text using Ollama Qwen 3.5 4B (when enabled) + RAG citations."""
+        retrieved_chunks = await cls._retrieve_chunks_for_document(db, extracted_text)
+
+        raw_explanation = None
+        if not settings.is_testing and OllamaUnderstandingService.is_enabled():
+            try:
+                raw_explanation = await run_in_threadpool(
+                    OllamaUnderstandingService.explain_document_text,
+                    extracted_text,
+                    retrieved_chunks,
+                    file_name,
+                    preferred_language,
+                )
+            except Exception as exc:
+                logger.warning(f"Ollama document explanation failed; falling back to deterministic engine: {exc}")
+
+        if raw_explanation is None:
+            llm = get_llm_provider()
+            raw_explanation = llm.explain_legal_document(
+                extracted_text=extracted_text,
+                retrieved_chunks=retrieved_chunks,
+                file_name=file_name,
+            )
+
+        raw_citations = raw_explanation.get("citations", [])
+        verified_citations, _ = CitationValidator.validate_and_filter_citations(
+            answer_text=raw_explanation.get("summary", ""),
+            claimed_references=raw_citations,
+            retrieved_chunks=retrieved_chunks,
+        )
+
+        date_items = [
+            DocumentDateItem(label=d.get("label", "Date"), value=d.get("value", ""))
+            for d in raw_explanation.get("dates", [])
+            if isinstance(d, dict) and d.get("value")
+        ]
+        amount_items = [
+            DocumentAmountItem(label=a.get("label", "Amount"), value=a.get("value", ""))
+            for a in raw_explanation.get("amounts", [])
+            if isinstance(a, dict) and a.get("value")
+        ]
+
+        sources_found = raw_explanation.get("sources_found", False) and len(verified_citations) > 0
+
+        return DocumentExplanationResponse(
+            document_id=document_id,
+            document_type=raw_explanation.get("document_type", "Legal Document"),
+            summary=raw_explanation.get("summary", ""),
+            parties=raw_explanation.get("parties", []),
+            dates=date_items,
+            amounts=amount_items,
+            obligations=raw_explanation.get("obligations", []),
+            risks=raw_explanation.get("risks", []),
+            citations=verified_citations,
+            sources_found=sources_found,
+            disclaimer=raw_explanation.get(
+                "disclaimer",
+                (
+                    "NyaySetu provides an AI-assisted preliminary legal assessment and document explanation. "
+                    "It is not a law firm and does not provide legal advice. "
+                    "Submitting a document does not create an advocate-client relationship."
+                ),
+            ),
+            confidence=raw_explanation.get("confidence", 0.9),
+            extracted_text_snippet=extracted_text[:350],
+        )
+
+    @classmethod
+    async def scan_and_explain_stateless(
+        cls,
+        db: AsyncSession,
+        file: UploadFile,
+        preferred_language: str = "en",
+        current_user: Optional[User] = None,
+        ip_address: Optional[str] = None,
+        user_agent: Optional[str] = None,
+    ) -> DocumentScanAndExplainResponse:
+        """Scan and explain an uploaded document without requiring vault persistence (works in demo & logged-in sessions)."""
+        original_filename = file.filename or "uploaded_document"
+        ext = os.path.splitext(original_filename)[1].lower()
+        if ext not in ALLOWED_EXTENSIONS:
+            raise BadRequestException(
+                message=f"File extension '{ext}' is not permitted. Allowed: {', '.join(sorted(ALLOWED_EXTENSIONS))}"
+            )
+
+        content_type = (file.content_type or "application/octet-stream").lower()
+        if content_type not in ALLOWED_MIME_TYPES:
+            raise BadRequestException(
+                message=f"MIME type '{content_type}' is not supported. Allowed: PDF, JPEG, PNG, WEBP."
+            )
+
+        content = await file.read()
+        file_size = len(content)
+        max_file_size = settings.STORAGE_MAX_FILE_SIZE_BYTES or MAX_FILE_SIZE_BYTES
+        if file_size == 0:
+            raise BadRequestException(message="Uploaded file is empty.")
+        if file_size > max_file_size:
+            max_mb = max_file_size // (1024 * 1024)
+            raise BadRequestException(
+                message=f"File exceeds maximum allowed upload size of {max_mb}MB."
+            )
+
+        validate_file_content_signature(content, ext, content_type)
+
+        ocr_res = await run_in_threadpool(
+            DocumentOCREngine.process_document,
+            content,
+            original_filename,
+            content_type,
+        )
+
+        doc_id = uuid.uuid4()
+        now_ts = datetime.now(timezone.utc)
+        scan_response = DocumentScanResponse(
+            document_id=doc_id,
+            status="completed" if ocr_res.text else "failed",
+            text=ocr_res.text,
+            confidence=ocr_res.confidence,
+            low_confidence=ocr_res.low_confidence,
+            ocr_engine=ocr_res.engine_name,
+            file_name=original_filename,
+            file_size_bytes=file_size,
+            mime_type=content_type,
+            processing_error=None if ocr_res.text else "No readable text detected in document.",
+            processed_at=now_ts,
+        )
+
+        explanation_response: Optional[DocumentExplanationResponse] = None
+        if ocr_res.text.strip():
+            explanation_response = await cls._build_document_explanation(
+                db=db,
+                document_id=doc_id,
+                extracted_text=ocr_res.text.strip(),
+                file_name=original_filename,
+                preferred_language=preferred_language,
+            )
+
+        try:
+            audit = AuditLog(
+                actor_id=current_user.id if current_user else None,
+                action="DOCUMENT_SCAN_EXPLAIN",
+                entity_type="documents",
+                entity_id=str(doc_id),
+                ip_address=ip_address,
+                user_agent=user_agent,
+                payload_snapshot={
+                    "ocr_engine": ocr_res.engine_name,
+                    "confidence": ocr_res.confidence,
+                    "char_count": ocr_res.char_count,
+                    "explained": explanation_response is not None,
+                },
+            )
+            db.add(audit)
+            await db.commit()
+        except Exception:
+            await db.rollback()
+
+        return DocumentScanAndExplainResponse(
+            scan=scan_response,
+            explanation=explanation_response,
+        )
+
+    @classmethod
     async def explain_document(
         cls,
         db: AsyncSession,
@@ -643,8 +886,9 @@ class DocumentService:
         storage_provider: Optional[BaseStorageProvider] = None,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
+        preferred_language: str = "en",
     ) -> DocumentExplanationResponse:
-        """Analyze actual extracted document text using grounded legal RAG and LLM provider."""
+        """Analyze actual extracted document text using grounded legal RAG and Ollama / LLM provider."""
         doc = await cls.get_document(db, document_id, current_user)
 
         # If OCR not performed yet, perform it now
@@ -664,66 +908,12 @@ class DocumentService:
                 message="Cannot generate legal explanation: Document contains no readable text or characters."
             )
 
-        # Ensure statutory corpus is seeded for grounding
-        chunk_count_res = await db.execute(select(func.count(LegalChunk.id)))
-        if (chunk_count_res.scalar() or 0) == 0:
-            await LegalIngestionService.seed_curated_corpus(db)
-
-        # Retrieve relevant legal chunks based on extracted document text
-        retrieved_chunks = await LegalRetrievalEngine.retrieve(
+        explanation_response = await cls._build_document_explanation(
             db=db,
-            query=extracted_text[:400],
-            max_sources=5,
-        )
-
-        # Run grounded LLM explanation
-        llm = get_llm_provider()
-        raw_explanation = llm.explain_legal_document(
-            extracted_text=extracted_text,
-            retrieved_chunks=retrieved_chunks,
-            file_name=doc.file_name,
-        )
-
-        # Validate citations strictly against retrieved context
-        raw_citations = raw_explanation.get("citations", [])
-        verified_citations, _ = CitationValidator.validate_and_filter_citations(
-            answer_text=raw_explanation.get("summary", ""),
-            claimed_references=raw_citations,
-            retrieved_chunks=retrieved_chunks,
-        )
-
-        # Build response
-        date_items = [
-            DocumentDateItem(label=d.get("label", "Date"), value=d.get("value", ""))
-            for d in raw_explanation.get("dates", [])
-            if isinstance(d, dict) and d.get("value")
-        ]
-        amount_items = [
-            DocumentAmountItem(label=a.get("label", "Amount"), value=a.get("value", ""))
-            for a in raw_explanation.get("amounts", [])
-            if isinstance(a, dict) and a.get("value")
-        ]
-
-        sources_found = raw_explanation.get("sources_found", False) and len(verified_citations) > 0
-
-        explanation_response = DocumentExplanationResponse(
             document_id=doc.id,
-            document_type=raw_explanation.get("document_type", "Legal Document"),
-            summary=raw_explanation.get("summary", ""),
-            parties=raw_explanation.get("parties", []),
-            dates=date_items,
-            amounts=amount_items,
-            obligations=raw_explanation.get("obligations", []),
-            risks=raw_explanation.get("risks", []),
-            citations=verified_citations,
-            sources_found=sources_found,
-            disclaimer=raw_explanation.get("disclaimer", (
-                "NyaySetu provides an AI-assisted preliminary legal assessment and document explanation. "
-                "It is not a law firm and does not provide legal advice. "
-                "Submitting a document does not create an advocate-client relationship."
-            )),
-            confidence=raw_explanation.get("confidence", 0.9),
-            extracted_text_snippet=extracted_text[:350],
+            extracted_text=extracted_text,
+            file_name=doc.file_name,
+            preferred_language=preferred_language,
         )
 
         # Persist explanation in document metadata
@@ -743,7 +933,7 @@ class DocumentService:
                 "document_type": explanation_response.document_type,
                 "parties_count": len(explanation_response.parties),
                 "citations_count": len(explanation_response.citations),
-                "sources_found": sources_found,
+                "sources_found": explanation_response.sources_found,
             },
         )
         db.add(audit)

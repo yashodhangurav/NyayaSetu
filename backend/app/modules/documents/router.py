@@ -10,12 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import get_db
 from app.core.storage import BaseStorageProvider, get_storage
-from app.modules.auth.dependencies import get_current_active_user, oauth2_scheme
+from app.modules.auth.dependencies import get_current_active_user, get_optional_user, oauth2_scheme
 from app.modules.documents.schemas import (
     DocumentDownloadTokenResponse,
     DocumentExplanationResponse,
     DocumentListResponse,
     DocumentResponse,
+    DocumentScanAndExplainResponse,
     DocumentScanResponse,
 )
 from app.modules.documents.service import DocumentService
@@ -145,6 +146,36 @@ async def scan_and_upload_document(
 
 
 @router.post(
+    "/scan-explain",
+    response_model=DocumentScanAndExplainResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Stateless Scan & Explain Document (Qwen 3.5 4B)",
+    description=(
+        "Extracts text from an uploaded PDF or image using native PDF extraction or Ollama Qwen 3.5 4B Vision OCR "
+        "and generates a plain-language grounded explanation without requiring vault persistence."
+    ),
+)
+async def scan_and_explain_stateless(
+    request: Request,
+    file: UploadFile = File(...),
+    preferred_language: str = Form("en"),
+    db: AsyncSession = Depends(get_db),
+    current_user: Optional[User] = Depends(get_optional_user),
+):
+    ip_address = request.client.host if request.client else None
+    user_agent = request.headers.get("user-agent")
+
+    return await DocumentService.scan_and_explain_stateless(
+        db=db,
+        file=file,
+        preferred_language=preferred_language,
+        current_user=current_user,
+        ip_address=ip_address,
+        user_agent=user_agent,
+    )
+
+
+@router.post(
     "/{document_id}/ocr",
     response_model=DocumentScanResponse,
     summary="Run OCR on Existing Document",
@@ -223,6 +254,7 @@ async def get_document_ocr(
 async def explain_document(
     document_id: uuid.UUID,
     request: Request,
+    preferred_language: str = Query("en", description="Target explanation language code"),
     db: AsyncSession = Depends(get_db),
     current_user: User = Depends(get_current_active_user),
     storage: BaseStorageProvider = Depends(get_storage),
@@ -237,6 +269,7 @@ async def explain_document(
         storage_provider=storage,
         ip_address=ip_address,
         user_agent=user_agent,
+        preferred_language=preferred_language,
     )
 
 

@@ -17,7 +17,8 @@ import {
   ScanLine,
   Upload,
 } from "lucide-react";
-import { explainDocument, runOcr } from "@/services/dashboard/documents";
+import { createSampleNoticeImage, explainDocument, runOcr } from "@/services/dashboard/documents";
+import { useAuth } from "@/lib/auth-context";
 import type { DocumentExplanation, OcrResult } from "@/types/dashboard";
 import { Badge, Button, Input } from "@/components/dashboard/ui";
 import { Disclaimer, PageHeader } from "@/components/dashboard/shared";
@@ -29,6 +30,7 @@ type Stage = 'idle' | 'ocr' | 'explain' | 'done';
 
 export default function ScanPage() {
   const router = useRouter();
+  const { language } = useAuth();
   const { pushNotification } = useDashboardUI();
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -44,9 +46,20 @@ export default function ScanPage() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const process = async (fileOrName: File | string, imageUrl?: string) => {
-    const displayName = fileOrName instanceof File ? fileOrName.name : fileOrName;
+    let targetFileOrName: File | string = fileOrName;
+    let previewUrl = imageUrl;
+
+    if (typeof fileOrName === "string") {
+      const sampleFile = await createSampleNoticeImage(
+        fileOrName.toLowerCase().includes("blurry") ? "blurry" : "clear",
+      );
+      targetFileOrName = sampleFile;
+      previewUrl = URL.createObjectURL(sampleFile);
+    }
+
+    const displayName = targetFileOrName instanceof File ? targetFileOrName.name : targetFileOrName;
     setFileName(displayName);
-    if (imageUrl) setPreview(imageUrl);
+    if (previewUrl) setPreview(previewUrl);
     setStage('ocr');
     setOcr(null);
     setExplanation(null);
@@ -54,7 +67,7 @@ export default function ScanPage() {
     setSaved(false);
 
     try {
-      const result = await runOcr(fileOrName);
+      const result = await runOcr(targetFileOrName, language);
       setOcr(result);
 
       if (result.status === 'failed' || !result.text || result.text.trim().length === 0) {
@@ -64,7 +77,7 @@ export default function ScanPage() {
       }
 
       setStage('explain');
-      const explained = await explainDocument(result.text, result.documentId);
+      const explained = await explainDocument(result.text, result.documentId, language);
       setExplanation(explained);
       setDates(explained.dates || []);
       setAmounts(explained.amounts || []);
@@ -137,7 +150,7 @@ export default function ScanPage() {
             </span>
             <h2 className="mt-4 font-serif text-[22px] font-normal text-[#2a1c12]">Upload or photograph a document</h2>
             <p className="mt-1.5 max-w-sm text-[13px] leading-relaxed text-[#5b4a3b]">
-              JPG, PNG or PDF up to 10 MB. Files are stored with client-side encryption and shared only with your explicit consent.
+              JPG, PNG, WEBP or PDF up to 10 MB. Powered by local Ollama Qwen 3.5 (4B) Vision OCR and grounded statutory analysis.
             </p>
 
             <div className="mt-6 flex flex-wrap justify-center gap-3">
@@ -151,7 +164,7 @@ export default function ScanPage() {
             <input
               ref={fileRef}
               type="file"
-              accept="image/*,application/pdf"
+              accept="image/png,image/jpeg,image/webp,application/pdf"
               className="hidden"
               onChange={(e) => onFile(e.target.files?.[0])}
             />
@@ -256,7 +269,11 @@ export default function ScanPage() {
               <div className="flex items-center justify-between border-b border-[#e2d5c1] px-5 py-3.5 bg-[#ebe1d1]/20">
                 <div className="flex items-center gap-2">
                   <p className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#85725f]">Source Document</p>
-
+                  {ocr.ocrEngine && (
+                    <span className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] px-2 py-0.5 font-mono text-[10px] text-[#5b4a3b]">
+                      {ocr.ocrEngine === "ollama_qwen3.5_vision" ? "Qwen 3.5 Vision" : ocr.ocrEngine}
+                    </span>
+                  )}
                 </div>
                 <Badge tone={ocr.lowConfidence ? 'warn' : 'mint'}>
                   {Math.round(ocr.confidence * 100)}% Confidence
@@ -313,32 +330,40 @@ export default function ScanPage() {
                 <div className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-5">
                   <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#85725f]">Named Parties</p>
                   <ul className="mt-2.5 space-y-1.5">
-                    {explanation.parties.map((p) => (
-                      <li key={p} className="text-[12.5px] leading-relaxed text-[#2a1c12]">• {p}</li>
-                    ))}
+                    {explanation.parties.length > 0 ? (
+                      explanation.parties.map((p, i) => (
+                        <li key={`${p}-${i}`} className="text-[12.5px] leading-relaxed text-[#2a1c12]">• {p}</li>
+                      ))
+                    ) : (
+                      <li className="text-[12px] text-[#85725f]">No specific parties itemized.</li>
+                    )}
                   </ul>
                 </div>
                 <div className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-5">
                   <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#85725f]">Stated Amounts</p>
                   <div className="mt-2.5 space-y-2">
-                    {amounts.map((a, i) => (
-                      <div key={a.label}>
-                        <p className="text-[11px] text-[#85725f]">{a.label}</p>
-                        {editing ? (
-                          <Input
-                            value={a.value}
-                            onChange={(e) => {
-                              const next = [...amounts];
-                              next[i] = { ...a, value: e.target.value };
-                              setAmounts(next);
-                            }}
-                            className="mt-1 h-8 text-[12px]"
-                          />
-                        ) : (
-                          <p className="font-serif text-[15px] font-normal text-[#2a1c12]">{a.value}</p>
-                        )}
-                      </div>
-                    ))}
+                    {amounts.length > 0 ? (
+                      amounts.map((a, i) => (
+                        <div key={`${a.label}-${i}`}>
+                          <p className="text-[11px] text-[#85725f]">{a.label}</p>
+                          {editing ? (
+                            <Input
+                              value={a.value}
+                              onChange={(e) => {
+                                const next = [...amounts];
+                                next[i] = { ...a, value: e.target.value };
+                                setAmounts(next);
+                              }}
+                              className="mt-1 h-8 text-[12px]"
+                            />
+                          ) : (
+                            <p className="font-serif text-[15px] font-normal text-[#2a1c12]">{a.value}</p>
+                          )}
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-[12px] text-[#85725f]">No monetary figures found.</p>
+                    )}
                   </div>
                 </div>
               </div>
@@ -346,24 +371,28 @@ export default function ScanPage() {
               <div className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-5">
                 <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#85725f]">Key Statutory Dates</p>
                 <div className="mt-3 divide-y divide-[#e2d5c1]">
-                  {dates.map((d, i) => (
-                    <div key={d.label} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
-                      <span className="flex-1 text-[12.5px] font-medium text-[#2a1c12]">{d.label}</span>
-                      {editing ? (
-                        <Input
-                          value={d.value}
-                          onChange={(e) => {
-                            const next = [...dates];
-                            next[i] = { ...d, value: e.target.value };
-                            setDates(next);
-                          }}
-                          className="h-8 w-44 text-[12px]"
-                        />
-                      ) : (
-                        <span className="font-mono text-[12px] font-medium text-[#9a6a35]">{d.value}</span>
-                      )}
-                    </div>
-                  ))}
+                  {dates.length > 0 ? (
+                    dates.map((d, i) => (
+                      <div key={`${d.label}-${i}`} className="flex items-center gap-3 py-2.5 first:pt-0 last:pb-0">
+                        <span className="flex-1 text-[12.5px] font-medium text-[#2a1c12]">{d.label}</span>
+                        {editing ? (
+                          <Input
+                            value={d.value}
+                            onChange={(e) => {
+                              const next = [...dates];
+                              next[i] = { ...d, value: e.target.value };
+                              setDates(next);
+                            }}
+                            className="h-8 w-44 text-[12px]"
+                          />
+                        ) : (
+                          <span className="font-mono text-[12px] font-medium text-[#9a6a35]">{d.value}</span>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-[12px] text-[#85725f]">No specific dates or deadlines detected.</p>
+                  )}
                 </div>
               </div>
 
@@ -371,21 +400,29 @@ export default function ScanPage() {
                 <div className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-5">
                   <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#85725f]">Client Obligations</p>
                   <ul className="mt-2.5 space-y-2">
-                    {explanation.obligations.map((o) => (
-                      <li key={o} className="flex gap-2 text-[12px] leading-relaxed text-[#5b4a3b]">
-                        <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#9a6a35]" /> {o}
-                      </li>
-                    ))}
+                    {explanation.obligations.length > 0 ? (
+                      explanation.obligations.map((o, i) => (
+                        <li key={`${o}-${i}`} className="flex gap-2 text-[12px] leading-relaxed text-[#5b4a3b]">
+                          <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-[#9a6a35]" /> {o}
+                        </li>
+                      ))
+                    ) : (
+                      <li className="text-[12px] text-[#85725f]">No explicit obligations listed.</li>
+                    )}
                   </ul>
                 </div>
                 <div className="rounded-[2px] border border-[#9a3424]/30 bg-[#fbf2ef] p-5">
                   <p className="font-mono text-[10px] uppercase tracking-[0.2em] text-[#9a3424]">Identified Legal Risks</p>
                   <ul className="mt-2.5 space-y-2">
-                    {explanation.risks.map((r) => (
-                      <li key={r} className="flex gap-2 text-[12px] leading-relaxed text-[#7a2517]">
-                        <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-[#9a3424]" aria-hidden /> {r}
-                      </li>
-                    ))}
+                    {explanation.risks.length > 0 ? (
+                      explanation.risks.map((r, i) => (
+                        <li key={`${r}-${i}`} className="flex gap-2 text-[12px] leading-relaxed text-[#7a2517]">
+                          <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-[#9a3424]" aria-hidden /> {r}
+                        </li>
+                      ))
+                    ) : (
+                      <li className="text-[12px] text-[#7a2517]">Consult an advocate to confirm applicable risks.</li>
+                    )}
                   </ul>
                 </div>
               </div>

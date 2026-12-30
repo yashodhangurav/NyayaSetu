@@ -21,6 +21,7 @@ from PIL import Image
 from app.core.config import settings
 from app.core.errors import BadRequestException
 from app.core.logging import logger
+from app.modules.legal_assistant.ollama_service import OllamaUnderstandingService
 
 # Lazy global instance for RapidOCR to avoid reload overhead
 _RAPID_OCR_INSTANCE = None
@@ -164,8 +165,44 @@ class DocumentOCREngine:
         """Run Gemini Vision multimodal OCR if API key is configured and AI_PROVIDER is gemini."""
         if not settings.GEMINI_API_KEY or not settings.GEMINI_API_KEY.strip():
             return None
+
+    @classmethod
+    def extract_from_image_ollama(
+        cls,
+        content: bytes,
+        file_name: str = "document.png",
+    ) -> Optional[Tuple[str, float]]:
+        """Run local Ollama Qwen 3.5 4B Vision OCR when enabled (outside unit test isolation)."""
+        if settings.is_testing or not settings.OLLAMA_VISION_ENABLED or not OllamaUnderstandingService.is_enabled():
+            return None
+        try:
+            text, conf = OllamaUnderstandingService.extract_document_text_vision(content, file_name)
+            cleaned = cls.clean_text(text)
+            if cleaned:
+                return cleaned, conf
+        except Exception as exc:
+            logger.warning(f"Ollama Qwen 3.5 Vision OCR failed; falling back to RapidOCR: {exc}")
+        return None
         if settings.AI_PROVIDER != "gemini":
             return None
+
+    @classmethod
+    def extract_from_image_ollama(
+        cls,
+        content: bytes,
+        file_name: str = "document.png",
+    ) -> Optional[Tuple[str, float]]:
+        """Run local Ollama Qwen 3.5 4B Vision OCR when enabled (outside unit test isolation)."""
+        if settings.is_testing or not settings.OLLAMA_VISION_ENABLED or not OllamaUnderstandingService.is_enabled():
+            return None
+        try:
+            text, conf = OllamaUnderstandingService.extract_document_text_vision(content, file_name)
+            cleaned = cls.clean_text(text)
+            if cleaned:
+                return cleaned, conf
+        except Exception as exc:
+            logger.warning(f"Ollama Qwen 3.5 Vision OCR failed; falling back to RapidOCR: {exc}")
+        return None
 
         try:
             from google import genai
@@ -189,6 +226,24 @@ class DocumentOCREngine:
                 return cleaned, 0.95
         except Exception as exc:
             logger.warning(f"Gemini Vision OCR extraction failed: {exc}")
+        return None
+
+    @classmethod
+    def extract_from_image_ollama(
+        cls,
+        content: bytes,
+        file_name: str = "document.png",
+    ) -> Optional[Tuple[str, float]]:
+        """Run local Ollama Qwen 3.5 4B Vision OCR when enabled (outside unit test isolation)."""
+        if settings.is_testing or not settings.OLLAMA_VISION_ENABLED or not OllamaUnderstandingService.is_enabled():
+            return None
+        try:
+            text, conf = OllamaUnderstandingService.extract_document_text_vision(content, file_name)
+            cleaned = cls.clean_text(text)
+            if cleaned:
+                return cleaned, conf
+        except Exception as exc:
+            logger.warning(f"Ollama Qwen 3.5 Vision OCR failed; falling back to RapidOCR: {exc}")
         return None
 
     @classmethod
@@ -219,10 +274,24 @@ class DocumentOCREngine:
             try:
                 page = pdf[i]
                 pil_image = page.render(scale=2).to_pil()
-                # Run RapidOCR first
-                txt, conf = cls.extract_from_image_rapidocr(pil_image)
+                txt = ""
+                conf = 0.0
+
+                # Try Ollama Qwen 3.5 Vision OCR first when active
+                if not settings.is_testing and settings.OLLAMA_VISION_ENABLED and OllamaUnderstandingService.is_enabled():
+                    buf = io.BytesIO()
+                    pil_image.save(buf, format="PNG")
+                    ollama_res = cls.extract_from_image_ollama(buf.getvalue(), f"page_{i+1}.png")
+                    if ollama_res and ollama_res[0]:
+                        txt, conf = ollama_res
+                        engine_used = "ollama_qwen3.5_vision"
+
+                # Fallback to RapidOCR and Tesseract
                 if not txt:
-                    # Fallback to pytesseract
+                    txt, conf = cls.extract_from_image_rapidocr(pil_image)
+                    if txt:
+                        engine_used = "rapidocr"
+                if not txt:
                     txt, conf = cls.extract_from_image_pytesseract(pil_image)
                     if txt:
                         engine_used = "tesseract"
@@ -280,8 +349,8 @@ class DocumentOCREngine:
                 char_count=len(scanned_text),
             )
 
-        # 2. Image Processing (JPEG, PNG)
-        elif mime_type in {"image/jpeg", "image/png"} or ext in {".jpg", ".jpeg", ".png"}:
+        # 2. Image Processing (JPEG, PNG, WEBP)
+        elif mime_type in {"image/jpeg", "image/png", "image/webp"} or ext in {".jpg", ".jpeg", ".png", ".webp"}:
             try:
                 pil_image = Image.open(io.BytesIO(content))
                 pil_image.verify()  # verify integrity
@@ -299,6 +368,20 @@ class DocumentOCREngine:
                     confidence=conf,
                     engine_name="gemini_vision",
                     low_confidence=False,
+                    page_count=1,
+                    char_count=len(text),
+                )
+
+            # Try local Ollama Qwen 3.5 4B Vision OCR when operational
+            ollama_res = cls.extract_from_image_ollama(content, file_name)
+            if ollama_res and ollama_res[0]:
+                text, conf = ollama_res
+                low_conf = conf < 0.70 or len(text) < cls.MIN_EMBEDDED_TEXT_LENGTH
+                return OCRExtractionResult(
+                    text=text,
+                    confidence=conf,
+                    engine_name="ollama_qwen3.5_vision",
+                    low_confidence=low_conf,
                     page_count=1,
                     char_count=len(text),
                 )
@@ -327,5 +410,5 @@ class DocumentOCREngine:
 
         else:
             raise BadRequestException(
-                message=f"Unsupported document format '{mime_type}'. Supported: PDF, JPEG, PNG."
+                message=f"Unsupported document format '{mime_type}'. Supported: PDF, JPEG, PNG, WEBP."
             )

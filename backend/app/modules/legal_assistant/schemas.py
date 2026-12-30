@@ -12,7 +12,7 @@ class LegalAskRequest(BaseModel):
 
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)] = Field(description="The legal question or grievance description")
     jurisdiction: Optional[str] = Field(None, description="Optional jurisdiction filter (e.g., Union of India, Maharashtra, Delhi)")
-    preferred_language: str = Field("en", description="Target language code: 'en' (English), 'hi' (Hindi), 'kn' (Kannada)")
+    preferred_language: str = Field("en", description="Target language code ('auto', 'en', 'hi', 'kn', 'ta', 'te', 'mr', 'bn', 'ml', 'gu', 'pa', 'ur', etc.)")
     max_sources: int = Field(5, ge=1, le=10, description="Maximum number of supporting legal chunks to retrieve")
     previous_source: Optional[str] = Field(None, max_length=240, description="Previous citation label for a referential follow-up")
     conversation_id: Optional[str] = Field(None, description="Optional persistent conversation identifier for stateful sessions")
@@ -196,6 +196,8 @@ class LegalAskResponse(BaseModel):
     retry_after_seconds: Optional[float] = Field(None, description="Provider-indicated retry delay in seconds")
     is_retryable: bool = Field(False, description="Whether repeating the same question is likely to succeed")
     provider_name: Optional[str] = Field(None, description="Configured generation provider used for this response")
+    understood_query: Optional[str] = Field(None, description="English problem normalization produced by multilanguage processing")
+    multilanguage_model: Optional[str] = Field(None, description="Model used for multilanguage understanding/localization, if applied")
     assessed_at: datetime
     # --- Interactive Problem-Solving Agent Extensions ---
     response_type: Literal[
@@ -220,6 +222,48 @@ class LegalAskResponse(BaseModel):
     legal_aid_info: Optional[LegalAidInfo] = Field(None, description="Legal aid eligibility and helpline guidance")
     urgent_assistance: Optional[Dict[str, Any]] = Field(None, description="Urgent emergency instructions & helplines")
     available_actions: List[str] = Field(default_factory=list, description="CTAs e.g. ['generate_action_plan', 'draft_complaint', 'save_case']")
+
+
+class ProblemUnderstandEntities(BaseModel):
+    """Structured entities extracted from uploaded images and user inquiry."""
+
+    parties: List[str] = Field(default_factory=list)
+    dates: List[str] = Field(default_factory=list)
+    amounts: List[str] = Field(default_factory=list)
+    sections_mentioned: List[str] = Field(default_factory=list)
+    location: Optional[str] = None
+
+
+class ProblemUnderstandResponse(BaseModel):
+    """Response from Ollama Qwen 3.5 4B multimodal image & problem understanding + grounded RAG."""
+
+    understanding: str = Field(..., description="Plain-language explanation of the uploaded image(s) and problem in the user's language")
+    detected_language: str = Field(..., description="Detected ISO 639-1 language code")
+    detected_language_name: str = Field(..., description="Human-readable detected language")
+    target_language: str = Field(..., description="ISO 639-1 language code of the explanation")
+    target_language_name: str = Field(..., description="Human-readable target language")
+    document_or_scene_type: str = Field(..., description="Identified document or problem type")
+    extracted_text: str = Field("", description="Visible text or visual description extracted from image(s)")
+    english_problem_summary: str = Field(..., description="Concise English summary of the legal situation")
+    english_search_query: str = Field(..., description="Normalized English query used for statutory RAG lookup")
+    legal_domain: str = Field("General Civil")
+    urgency: Literal["immediate", "time-bound", "routine"] = "routine"
+    key_entities: ProblemUnderstandEntities = Field(default_factory=ProblemUnderstandEntities)
+    clarifying_questions: List[str] = Field(default_factory=list)
+    model_used: str = Field(..., description="Local Ollama model used for multimodal & multilanguage understanding")
+    images_processed: int = Field(0, ge=0)
+    rag_answer: Optional[LegalAskResponse] = Field(
+        None,
+        description="Optional grounded Indian statutory guidance & citations retrieved for the understood problem",
+    )
+    disclaimer: str = Field(
+        default=(
+            "NyaySetu uses local AI (Qwen 3.5 4B) solely to help understand uploaded images, voice transcripts, "
+            "and regional languages, paired with grounded Indian statutory retrieval. This is preliminary legal "
+            "information, not legal advice."
+        )
+    )
+    assessed_at: datetime
 
 
 class LegalSearchRequest(BaseModel):

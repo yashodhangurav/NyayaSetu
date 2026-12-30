@@ -105,9 +105,16 @@ export function AssistantAnswerCard({
     <div className="space-y-4 animate-in-up">
       <div className="min-w-0 rounded-[2px] border border-[#d9cebd] border-t-[3px] border-t-[#966931] bg-[#fffaf2] px-4 py-5 text-[#2a1c12] sm:px-7 sm:py-6 [overflow-wrap:anywhere]">
         <div className="space-y-4">
-          {answer.decisionBadge !== "Self-help first" && (
-            <Badge tone={badgeToneMap[answer.decisionBadge]}>{answer.decisionBadge}</Badge>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            {answer.decisionBadge !== "Self-help first" && (
+              <Badge tone={badgeToneMap[answer.decisionBadge]}>{answer.decisionBadge}</Badge>
+            )}
+            {answer.multilanguageModel && (
+              <span className="inline-flex items-center rounded-[2px] border border-[#e2d5c1] bg-[#f4efe6] px-2 py-0.5 font-mono text-[10.5px] text-[#5b4a3b]">
+                Multilingual: {answer.multilanguageModel}
+              </span>
+            )}
+          </div>
           <p className="max-w-[68ch] whitespace-pre-line font-sans text-base leading-7">
             {answer.oneLineSummary}{answer.answerSources.map(reference)}
           </p>

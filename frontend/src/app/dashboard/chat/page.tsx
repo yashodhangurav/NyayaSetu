@@ -1,27 +1,37 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { PlusCircle, Sparkles } from "lucide-react";
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
+import { PlusCircle, Sparkles, Volume2 } from "lucide-react";
 import Link from "next/link";
 import { useAuth } from "@/lib/auth-context";
 import { useDashboardUI } from "@/lib/dashboard-ui-context";
 import { Button } from "@/components/dashboard/ui";
 import {
   getAssistantAnswer,
+  understandProblemWithImages,
   type AssistantAnswer,
+  type ProblemUnderstandingResult,
   type ScanExplainResult,
 } from "@/services/dashboard/chat-assistant";
 import { explainDocument, runOcr } from "@/services/dashboard/documents";
 import { getAssistantFailure } from "@/services/dashboard/chat-error-handling";
 import { EmptyState } from "./components/EmptyState";
 import { AssistantAnswerCard } from "./components/AssistantAnswerCard";
-import { ChatComposer } from "./components/ChatComposer";
+import { ChatComposer, type ChatSubmitPayload } from "./components/ChatComposer";
+import { ProblemUnderstandingCard } from "./components/ProblemUnderstandingCard";
 import { ScanExplainResultCard } from "./components/ScanExplainResultCard";
 import { Toast, type ToastMessage } from "./components/Toast";
 
 type ChatTurn =
-  | { id: string; role: "user"; userText: string }
-  | { id: string; role: "assistant"; assistantAnswer: AssistantAnswer };
+  | {
+      id: string;
+      role: "user";
+      userText: string;
+      images?: Array<{ id: string; name: string; previewUrl: string }>;
+      voiceNote?: { audioUrl: string; durationSec: number; languageLabel: string };
+    }
+  | { id: string; role: "assistant"; assistantAnswer: AssistantAnswer }
+  | { id: string; role: "understand"; understandResult: ProblemUnderstandingResult };
 
 export default function ChatPage() {
   const { user, language } = useAuth();
@@ -29,9 +39,10 @@ export default function ChatPage() {
 
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState("");
+  const [inputLanguage, setInputLanguage] = useState<string>("auto");
   const [isThinking, setIsThinking] = useState(false);
   const [failedSend, setFailedSend] = useState<{
-    query: string;
+    payload: ChatSubmitPayload;
     message: string;
     retryable: boolean;
     offerAdvocateSearch?: boolean;
@@ -44,18 +55,33 @@ export default function ChatPage() {
   const initialTriggered = useRef(false);
   const messageCount = useRef(0);
   const activeRequest = useRef<AbortController | null>(null);
+  const createdUrlsRef = useRef<string[]>([]);
 
-  const showToast = (message: string, type: ToastMessage["type"] = "success") => {
+  const showToast = useCallback((message: string, type: ToastMessage["type"] = "success") => {
     setToast({
       id: `toast_${Date.now()}`,
       message,
       type,
     });
-  };
+  }, []);
+
+  const revokeTurnUrls = useCallback(() => {
+    for (const url of createdUrlsRef.current) {
+      URL.revokeObjectURL(url);
+    }
+    createdUrlsRef.current = [];
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      revokeTurnUrls();
+    };
+  }, [revokeTurnUrls]);
 
   // Keep latest messages in view; no smooth scroll animation.
   useEffect(() => {
-    if (turns[turns.length - 1]?.role === "assistant" && answerStart.current) {
+    const lastRole = turns[turns.length - 1]?.role;
+    if ((lastRole === "assistant" || lastRole === "understand") && answerStart.current) {
       answerStart.current.scrollIntoView({ block: "start" });
     } else {
       scrollAnchorRef.current?.scrollIntoView({ block: "end" });
@@ -64,6 +90,7 @@ export default function ChatPage() {
 
   // Handle new conversation
   const handleNewChat = () => {
+    revokeTurnUrls();
     setTurns([]);
     setInput("");
     setIsThinking(false);
@@ -74,37 +101,111 @@ export default function ChatPage() {
     showToast("Started new consultation session");
   };
 
-  const handleSend = async (rawQuery: string, retry = false) => {
-    const query = rawQuery.trim();
-    if (!query || activeRequest.current) return;
+  const handleSubmit = async (payload: ChatSubmitPayload, retry = false) => {
+    const query = payload.text.trim();
+    const hasImages = payload.images.length > 0;
+    const hasVoice = Boolean(payload.voiceNote);
+
+    if (!query && !hasImages && !hasVoice) return;
+    if (!query && !hasImages && hasVoice) {
+      showToast(
+        "Voice clip recorded, but no speech transcript was detected. Please type a short summary of your question so Qwen 3.5 can process it.",
+        "warn",
+      );
+      return;
+    }
+    if (activeRequest.current) return;
 
     const request = new AbortController();
     activeRequest.current = request;
     setFailedSend(null);
+
     if (!retry) {
-      setInput("");
+      for (const img of payload.images) {
+        createdUrlsRef.current.push(img.previewUrl);
+      }
+      if (payload.voiceNote?.audioUrl) {
+        createdUrlsRef.current.push(payload.voiceNote.audioUrl);
+      }
+
       const id = `user-${++messageCount.current}`;
-      setTurns((prev) => [...prev, { id, role: "user", userText: query }]);
+      setTurns((prev) => [
+        ...prev,
+        {
+          id,
+          role: "user",
+          userText:
+            query ||
+            (hasImages
+              ? `Uploaded ${payload.images.length} image${payload.images.length > 1 ? "s" : ""} for analysis`
+              : "Voice message"),
+          images: payload.images.map((img) => ({
+            id: img.id,
+            name: img.file.name,
+            previewUrl: img.previewUrl,
+          })),
+          voiceNote: payload.voiceNote
+            ? {
+                audioUrl: payload.voiceNote.audioUrl,
+                durationSec: payload.voiceNote.durationSec,
+                languageLabel: payload.voiceNote.languageLabel,
+              }
+            : undefined,
+        },
+      ]);
     }
     setIsThinking(true);
 
+    const effectiveLang =
+      payload.inputLanguage === "auto" && language !== "en"
+        ? language
+        : payload.inputLanguage;
+
     try {
-      const previous = turns.findLast((turn) => turn.role === "assistant")?.assistantAnswer;
-      const source = previous?.answerSources[0];
-      const answer = await getAssistantAnswer(
-        query,
-        language,
-        AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]),
-        { previousSource: source && `${source.act}, ${source.section}`.slice(0, 240) },
-      );
-      if (activeRequest.current === request) {
-        setTurns((prev) => [...prev, { id: answer.id, role: "assistant", assistantAnswer: answer }]);
+      if (hasImages) {
+        const understandResult = await understandProblemWithImages({
+          images: payload.images.map((img) => img.file),
+          query,
+          preferredLanguage: effectiveLang,
+          signal: AbortSignal.any([request.signal, AbortSignal.timeout(90_000)]),
+        });
+        if (activeRequest.current === request) {
+          setTurns((prev) => [
+            ...prev,
+            { id: understandResult.id, role: "understand", understandResult },
+          ]);
+        }
+      } else {
+        const previousAssistant = turns.findLast(
+          (turn): turn is Extract<ChatTurn, { role: "assistant" }> =>
+            turn.role === "assistant",
+        )?.assistantAnswer;
+        const previousUnderstand = turns.findLast(
+          (turn): turn is Extract<ChatTurn, { role: "understand" }> =>
+            turn.role === "understand",
+        )?.understandResult;
+        const source =
+          previousAssistant?.answerSources[0] ||
+          previousUnderstand?.ragAnswer?.answerSources[0];
+
+        const answer = await getAssistantAnswer(
+          query,
+          effectiveLang,
+          AbortSignal.any([request.signal, AbortSignal.timeout(60_000)]),
+          { previousSource: source && `${source.act}, ${source.section}`.slice(0, 240) },
+        );
+        if (activeRequest.current === request) {
+          setTurns((prev) => [
+            ...prev,
+            { id: answer.id, role: "assistant", assistantAnswer: answer },
+          ]);
+        }
       }
     } catch (error) {
       if (activeRequest.current === request) {
         const failure = getAssistantFailure(error);
         setFailedSend({
-          query,
+          payload,
           message: failure?.message ?? "The assistant couldn't respond. Please retry.",
           retryable: failure?.retryable ?? true,
           offerAdvocateSearch: failure?.offerAdvocateSearch,
@@ -118,7 +219,23 @@ export default function ChatPage() {
     }
   };
 
-  const sendInitialQuestion = useEffectEvent((query: string) => void handleSend(query));
+  const handleTextFollowUp = (prompt: string) => {
+    void handleSubmit({
+      text: prompt,
+      images: [],
+      voiceNote: null,
+      inputLanguage,
+    });
+  };
+
+  const sendInitialQuestion = useEffectEvent((question: string) =>
+    void handleSubmit({
+      text: question,
+      images: [],
+      voiceNote: null,
+      inputLanguage: "auto",
+    }),
+  );
   useEffect(() => {
     const question = new URLSearchParams(window.location.search).get("question");
     if (question && !initialTriggered.current) {
@@ -127,7 +244,7 @@ export default function ChatPage() {
     }
   }, []);
 
-  // Handle Scan & Explain file attach
+  // Handle Scan & Explain file attach (existing PDF/DOC flow untouched)
   const handleAttachFile = async (file: File) => {
     const sizeKB = `${(file.size / 1024).toFixed(1)} KB`;
     const name = file.name;
@@ -184,12 +301,6 @@ export default function ChatPage() {
     }
   };
 
-  // Handle Voice input transcript
-  const handleVoiceTranscript = (transcript: string, detectedLang: string) => {
-    setInput(transcript);
-    showToast(`Voice transcribed · Detected: ${detectedLang}`);
-  };
-
   // Save to My Cases
   const handleSaveToCases = (title: string, summary: string) => {
     pushNotification({
@@ -228,11 +339,14 @@ export default function ChatPage() {
       </header>
 
       {/* Main Single Column Messages Area */}
-      <main className="min-h-0 flex-1 space-y-6 overflow-y-scroll overscroll-contain py-6 pr-1 [scrollbar-gutter:stable]" aria-live="polite">
+      <main
+        className="min-h-0 flex-1 space-y-6 overflow-y-scroll overscroll-contain py-6 pr-1 [scrollbar-gutter:stable]"
+        aria-live="polite"
+      >
         {turns.length === 0 && !isThinking ? (
           <EmptyState
             userName={user?.name?.split(" ")[0]}
-            onSelectPrompt={(p) => void handleSend(p)}
+            onSelectPrompt={handleTextFollowUp}
           />
         ) : (
           <div className="space-y-6">
@@ -240,11 +354,49 @@ export default function ChatPage() {
               if (turn.role === "user") {
                 return (
                   <div key={turn.id} className="flex justify-end gap-2.5 animate-in-up">
-                    <div className="max-w-[88%] sm:max-w-[80%]">
+                    <div className="max-w-[88%] sm:max-w-[80%] space-y-2">
+                      {turn.images && turn.images.length > 0 && (
+                        <div className="flex flex-wrap justify-end gap-2">
+                          {turn.images.map((img) => (
+                            <div
+                              key={img.id}
+                              className="overflow-hidden rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-1 shadow-xs"
+                            >
+                              {/* eslint-disable-next-line @next/next/no-img-element */}
+                              <img
+                                src={img.previewUrl}
+                                alt={img.name}
+                                className="max-h-40 max-w-[200px] rounded-[2px] object-contain"
+                              />
+                              <p className="mt-1 truncate px-1 text-[10px] font-mono text-[#5b4a3b]">
+                                {img.name}
+                              </p>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      {turn.voiceNote && (
+                        <div className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-2.5 text-xs text-[#2a1c12] shadow-xs">
+                          <div className="mb-1.5 flex items-center justify-between gap-3 text-[10.5px] font-mono text-[#5b4a3b]">
+                            <span className="inline-flex items-center gap-1 font-semibold text-[#2a1c12]">
+                              <Volume2 className="size-3.5 text-[#9a6a35]" aria-hidden="true" />
+                              Voice message ({turn.voiceNote.durationSec}s)
+                            </span>
+                            <span>{turn.voiceNote.languageLabel}</span>
+                          </div>
+                          <audio
+                            controls
+                            src={turn.voiceNote.audioUrl}
+                            className="h-8 w-full min-w-[220px]"
+                          />
+                        </div>
+                      )}
+
                       <div className="rounded-[2px] bg-[#2a1c12] px-4.5 py-3.5 text-xs sm:text-[13.5px] leading-relaxed text-[#fffaf2] shadow-xs select-text">
                         {turn.userText}
                       </div>
-                      <div className="mt-1 flex items-center justify-end gap-1.5 text-[10.5px] font-mono text-[#85725f]">
+                      <div className="flex items-center justify-end gap-1.5 text-[10.5px] font-mono text-[#85725f]">
                         <span className="size-1.5 rounded-full bg-[#2e7d32]" aria-hidden="true" />
                         Delivered
                       </div>
@@ -253,9 +405,26 @@ export default function ChatPage() {
                 );
               }
 
+              if (turn.role === "understand") {
+                return (
+                  <div key={turn.id} ref={answerStart} className="scroll-mt-2">
+                    <ProblemUnderstandingCard
+                      result={turn.understandResult}
+                      onSaveToCases={handleSaveToCases}
+                      onFollowUpClick={handleTextFollowUp}
+                      onShowToast={(msg) => showToast(msg)}
+                    />
+                  </div>
+                );
+              }
+
               if (turn.assistantAnswer.kind === "greeting") {
                 return (
-                  <div key={turn.id} ref={answerStart} className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-4 text-sm leading-relaxed">
+                  <div
+                    key={turn.id}
+                    ref={answerStart}
+                    className="rounded-[2px] border border-[#e2d5c1] bg-[#fffaf2] p-4 text-sm leading-relaxed"
+                  >
                     {turn.assistantAnswer.explanation[0]}
                   </div>
                 );
@@ -266,7 +435,7 @@ export default function ChatPage() {
                   <AssistantAnswerCard
                     answer={turn.assistantAnswer}
                     onSaveToCases={handleSaveToCases}
-                    onFollowUpClick={(prompt) => void handleSend(prompt)}
+                    onFollowUpClick={handleTextFollowUp}
                     onShowToast={(msg) => showToast(msg)}
                   />
                 </div>
@@ -276,18 +445,36 @@ export default function ChatPage() {
             {isThinking && (
               <div role="status" className="flex h-8 items-center gap-1.5 px-2">
                 <span className="sr-only">Waiting for a reply</span>
-                {[0, 1, 2].map((dot) => <span key={dot} className="typing-dot motion-reduce:animate-none" aria-hidden="true" />)}
+                {[0, 1, 2].map((dot) => (
+                  <span
+                    key={dot}
+                    className="typing-dot motion-reduce:animate-none"
+                    aria-hidden="true"
+                  />
+                ))}
               </div>
             )}
 
             {failedSend && (
-              <div role="alert" className="flex flex-wrap items-center justify-between gap-3 border border-[#e2d5c1] bg-[#fffaf2] p-3 text-sm">
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 border border-[#e2d5c1] bg-[#fffaf2] p-3 text-sm"
+              >
                 <p>{failedSend.message}</p>
                 {failedSend.offerAdvocateSearch && (
-                  <Link href="/dashboard/advocates" className="border border-[#9a6a35] px-3 py-2">Search for an advocate</Link>
+                  <Link
+                    href="/dashboard/advocates"
+                    className="border border-[#9a6a35] px-3 py-2"
+                  >
+                    Search for an advocate
+                  </Link>
                 )}
                 {failedSend.retryable && (
-                  <Button size="sm" variant="secondary" onClick={() => void handleSend(failedSend.query, true)}>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => void handleSubmit(failedSend.payload, true)}
+                  >
                     Retry
                   </Button>
                 )}
@@ -299,7 +486,7 @@ export default function ChatPage() {
               <ScanExplainResultCard
                 result={activeScanResult}
                 onClose={() => setActiveScanResult(null)}
-                onAskFollowUp={(p) => void handleSend(p)}
+                onAskFollowUp={handleTextFollowUp}
               />
             )}
 
@@ -314,9 +501,11 @@ export default function ChatPage() {
         <ChatComposer
           input={input}
           setInput={setInput}
-          onSend={(text) => void handleSend(text)}
+          inputLanguage={inputLanguage}
+          setInputLanguage={setInputLanguage}
+          onSend={(payload) => void handleSubmit(payload)}
           onAttachFile={handleAttachFile}
-          onVoiceTranscript={handleVoiceTranscript}
+          onNotify={showToast}
           streaming={isThinking}
         />
       </footer>

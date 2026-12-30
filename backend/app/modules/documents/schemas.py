@@ -61,7 +61,7 @@ class DocumentScanResponse(BaseModel):
     text: str = Field(..., description="Actual extracted text from document")
     confidence: float = Field(..., description="Extraction confidence score (0.0 to 1.0)")
     low_confidence: bool = Field(False, description="Flag indicating poor OCR confidence")
-    ocr_engine: str = Field(..., description="Engine used: pdf_embedded | gemini_vision | rapidocr | tesseract")
+    ocr_engine: str = Field(..., description="Engine used: pdf_embedded | ollama_qwen3.5_vision | gemini_vision | rapidocr | tesseract")
     file_name: str
     file_size_bytes: int
     mime_type: str
@@ -111,3 +111,10 @@ class DocumentExplanationResponse(BaseModel):
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class DocumentScanAndExplainResponse(BaseModel):
+    """Combined OCR and grounded plain-language explanation response for Scan & Explain."""
+
+    scan: DocumentScanResponse
+    explanation: Optional[DocumentExplanationResponse] = None

@@ -4,7 +4,7 @@ import asyncio
 from datetime import datetime, timezone
 from itertools import zip_longest
 import re
-from typing import Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 from starlette.concurrency import run_in_threadpool
 from sqlalchemy.exc import OperationalError
@@ -20,8 +20,17 @@ from app.modules.legal_assistant.llm_provider import (
     insufficient_evidence,
     structured_generation_error,
 )
+from app.modules.legal_assistant.ollama_service import (
+    OllamaUnderstandingService,
+    detect_script_language,
+)
 from app.modules.legal_assistant.retrieval import LegalRetrievalEngine
-from app.modules.legal_assistant.schemas import LegalAskRequest, LegalAskResponse
+from app.modules.legal_assistant.schemas import (
+    LegalAskRequest,
+    LegalAskResponse,
+    ProblemUnderstandEntities,
+    ProblemUnderstandResponse,
+)
 from app.modules.users.models import User
 
 
@@ -140,16 +149,80 @@ class LegalAssistantService:
 
     @staticmethod
     def detect_language(query: str, preferred: str = "en") -> str:
-        """Identify question language: English, Hindi, or Kannada."""
-        # Devanagari Unicode block (0900-097F) -> Hindi / Marathi
-        if re.search(r"[\u0900-\u097F]", query):
-            return "hi"
-        # Kannada Unicode block (0C80-0CFF) -> Kannada
-        if re.search(r"[\u0C80-\u0CFF]", query):
-            return "kn"
-        if preferred in ["hi", "kn"]:
-            return preferred
-        return "en"
+        """Identify question language across Indian and global scripts."""
+        return detect_script_language(query, preferred)
+
+    @classmethod
+    def _should_use_ollama_multilang(cls, query: str, preferred_language: str) -> bool:
+        """Run Ollama multilanguage processing only in non-testing runs when non-English input is detected."""
+        if settings.is_testing:
+            return False
+        return OllamaUnderstandingService.needs_multilanguage_processing(query, preferred_language)
+
+    @classmethod
+    async def _localize_response_fields(
+        cls,
+        target_lang: str,
+        answer: str,
+        legal_points: List[Dict[str, Any]],
+        next_steps: List[str],
+        documents_to_gather: List[str],
+        facts_to_confirm: List[str],
+        follow_up_suggestions: List[str],
+        confidence_note: Optional[str],
+    ) -> Tuple[str, List[Dict[str, Any]], List[str], List[str], List[str], List[str], Optional[str]]:
+        """Translate verified English legal response fields into target_lang using Qwen 3.5 4B."""
+        if target_lang == "en" or not OllamaUnderstandingService.is_enabled():
+            return (
+                answer,
+                legal_points,
+                next_steps,
+                documents_to_gather,
+                facts_to_confirm,
+                follow_up_suggestions,
+                confidence_note,
+            )
+
+        try:
+            localized = await run_in_threadpool(
+                OllamaUnderstandingService.localize_legal_answer,
+                target_lang,
+                answer,
+                legal_points,
+                next_steps,
+                documents_to_gather,
+                facts_to_confirm,
+                follow_up_suggestions,
+                confidence_note,
+            )
+            localized_points = []
+            for idx, pt in enumerate(legal_points):
+                loc_pt = localized.legal_points[idx] if idx < len(localized.legal_points) else {}
+                localized_points.append({
+                    **pt,
+                    "heading": (loc_pt.get("heading") if isinstance(loc_pt, dict) else None) or pt.get("heading"),
+                    "explanation": (loc_pt.get("explanation") if isinstance(loc_pt, dict) else None) or pt["explanation"],
+                })
+            return (
+                localized.answer or answer,
+                localized_points,
+                localized.suggested_next_steps if len(localized.suggested_next_steps) == len(next_steps) else next_steps,
+                localized.documents_to_gather if len(localized.documents_to_gather) == len(documents_to_gather) else documents_to_gather,
+                localized.facts_to_confirm if len(localized.facts_to_confirm) == len(facts_to_confirm) else facts_to_confirm,
+                localized.follow_up_suggestions if len(localized.follow_up_suggestions) == len(follow_up_suggestions) else follow_up_suggestions,
+                localized.confidence_note if confidence_note else None,
+            )
+        except Exception as exc:
+            logger.warning(f"Ollama multilanguage localization fallback to unlocalized response: {exc}")
+            return (
+                answer,
+                legal_points,
+                next_steps,
+                documents_to_gather,
+                facts_to_confirm,
+                follow_up_suggestions,
+                confidence_note,
+            )
 
     @classmethod
     async def ask(
@@ -159,9 +232,14 @@ class LegalAssistantService:
         current_user: Optional[User] = None,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
+        *,
+        pre_understood_english: Optional[str] = None,
+        pre_detected_language: Optional[str] = None,
+        pre_target_language: Optional[str] = None,
+        pre_multilang_model: Optional[str] = None,
     ) -> LegalAskResponse:
         """Execute grounded legal question answering workflow."""
-        detected_lang = cls.detect_language(payload.query, payload.preferred_language)
+        detected_lang = pre_detected_language or cls.detect_language(payload.query, payload.preferred_language)
         greeting = re.sub(r"[.!?,]+$", "", payload.query.casefold()).strip()
         if greeting in {"hi", "hello", "hey", "namaste", "नमस्ते", "ನಮಸ್ಕಾರ"}:
             messages = {
@@ -172,8 +250,8 @@ class LegalAssistantService:
             return LegalAskResponse(
                 query=payload.query,
                 kind="greeting",
-                detected_language=detected_lang,
-                answer=messages[detected_lang],
+                detected_language=detected_lang if detected_lang in messages else "en",
+                answer=messages.get(detected_lang, messages["en"]),
                 sources_found=False,
                 retrieved_chunks_count=0,
                 assessed_at=datetime.now(timezone.utc),
@@ -187,19 +265,43 @@ class LegalAssistantService:
                 "kn": "ವಿಷಯ, ಸ್ಥಳ ಅಥವಾ ಭಾಷೆಯ ಆಧಾರದ ಮೇಲೆ ನ್ಯಾಯಸೇತುವಿನ ವಕೀಲರ ಪಟ್ಟಿಯಲ್ಲಿ ಹುಡುಕಿ.",
             }
             return LegalAskResponse(
-                query=payload.query, detected_language=detected_lang, answer=directory_messages[detected_lang],
+                query=payload.query, detected_language=detected_lang if detected_lang in directory_messages else "en",
+                answer=directory_messages.get(detected_lang, directory_messages["en"]),
                 sources_found=False, retrieved_chunks_count=0, available_actions=["find_advocate"],
                 assessed_at=datetime.now(timezone.utc),
             )
-        query = payload.query
-        if payload.previous_source and _FOLLOW_UP.fullmatch(query):
+
+        understood_query: Optional[str] = pre_understood_english
+        multilang_model: Optional[str] = pre_multilang_model
+        target_lang = pre_target_language or detected_lang
+        retrieval_base_query = pre_understood_english or payload.query
+
+        if pre_understood_english is None and cls._should_use_ollama_multilang(payload.query, payload.preferred_language):
+            try:
+                analysis = await run_in_threadpool(
+                    OllamaUnderstandingService.understand_multilanguage_query,
+                    payload.query,
+                    payload.preferred_language,
+                )
+                detected_lang = analysis.detected_language_code or detected_lang
+                target_lang = analysis.target_language_code or detected_lang
+                retrieval_base_query = analysis.english_query or payload.query
+                understood_query = analysis.english_query or analysis.understood_problem
+                multilang_model = settings.OLLAMA_MODEL
+                referral_requested = referral_requested or bool(_REFERRAL.search(retrieval_base_query))
+            except Exception as exc:
+                logger.warning(f"Ollama multilanguage understanding failed; continuing with native flow: {exc}")
+
+        query = retrieval_base_query
+        if payload.previous_source and _FOLLOW_UP.fullmatch(payload.query.strip()):
             query = f"{query}\nPrevious source topic: {payload.previous_source}"
         retrieved_chunks, retrieval_source, database_available, search_diagnostics = await _question_evidence(
             db, payload, query
         )
+        llm_language = "en" if multilang_model else detected_lang
         llm = get_llm_provider()
         if not retrieved_chunks:
-            llm_output = insufficient_evidence(detected_lang)
+            llm_output = insufficient_evidence(target_lang if target_lang in ("en", "hi", "kn") else "en")
         elif llm.is_mock:
             llm_output = structured_generation_error("provider_unavailable", PROVIDER_UNAVAILABLE_MESSAGE)
         else:
@@ -207,7 +309,7 @@ class LegalAssistantService:
                 llm.generate_legal_answer,
                 query=query,
                 retrieved_chunks=retrieved_chunks,
-                language=detected_lang,
+                language=llm_language,
             )
 
         generation_status = str(llm_output.get("generation_status") or "ok")
@@ -240,8 +342,11 @@ class LegalAssistantService:
                 assessed_at=datetime.now(timezone.utc),
             )
 
-        short_answer = bool(_SHORT_ANSWER_REQUEST.search(payload.query))
-        informational = bool(_GENERAL_INFORMATION.search(payload.query) and not _PRACTICAL_QUESTION.search(payload.query))
+        short_answer = bool(_SHORT_ANSWER_REQUEST.search(retrieval_base_query))
+        informational = bool(
+            _GENERAL_INFORMATION.search(retrieval_base_query)
+            and not _PRACTICAL_QUESTION.search(retrieval_base_query)
+        )
         if short_answer or (informational and not referral_requested):
             for field in ("next_steps", "suggested_next_steps", "documents_to_gather",
                           "facts_to_confirm", "follow_up_suggestions", "deadline"):
@@ -263,7 +368,7 @@ class LegalAssistantService:
         }
         same_script_chunks = [
             c for c in retrieved_chunks
-            if (detected_lang == "en")
+            if (llm_language == "en")
             or bool(re.search(r"[\u0900-\u097F\u0C80-\u0CFF]", c.get("chunk_text") or ""))
         ]
         for point in llm_output.get("legal_points", []):
@@ -274,7 +379,7 @@ class LegalAssistantService:
             unverified_pruned.extend(unsupported)
             point_chunk = chunk_by_checksum.get(point["source_checksum"])
             if point_chunk and (
-                detected_lang == "en"
+                llm_language == "en"
                 or bool(re.search(r"[\u0900-\u097F\u0C80-\u0CFF]", point_chunk.get("chunk_text") or ""))
             ):
                 _, pt_unsupported, pt_stats = CitationValidator.verify_claim_support(
@@ -323,10 +428,10 @@ class LegalAssistantService:
             generation_status = llm_output["generation_status"]
 
         # Grounding, jurisdiction gap, and conflict analysis across retrieved passages
-        rewritten_meta = LegalQueryRewriter.rewrite(payload.query)
-        jurisdiction_ctx = detect_jurisdiction_context(payload.query, payload.jurisdiction)
+        rewritten_meta = LegalQueryRewriter.rewrite(retrieval_base_query)
+        jurisdiction_ctx = detect_jurisdiction_context(retrieval_base_query, payload.jurisdiction)
         grounding_diag = analyze_grounding_and_conflicts(
-            query=payload.query,
+            query=retrieval_base_query,
             retrieved_chunks=retrieved_chunks,
             jurisdiction_ctx=jurisdiction_ctx,
             legacy_concordance_detected=rewritten_meta.legacy_concordance_detected,
@@ -401,10 +506,35 @@ class LegalAssistantService:
             except Exception:
                 await db.rollback()
 
+        final_answer = llm_output["answer"]
+        final_legal_points = list(llm_output.get("legal_points", []))
+        final_docs = list(llm_output.get("documents_to_gather", []))
+        final_follow_ups = list(llm_output.get("follow_up_suggestions") or [])
+
+        if multilang_model and target_lang != "en":
+            (
+                final_answer,
+                final_legal_points,
+                next_steps,
+                final_docs,
+                facts_to_confirm,
+                final_follow_ups,
+                confidence_note,
+            ) = await cls._localize_response_fields(
+                target_lang=target_lang,
+                answer=final_answer,
+                legal_points=final_legal_points,
+                next_steps=next_steps,
+                documents_to_gather=final_docs,
+                facts_to_confirm=facts_to_confirm,
+                follow_up_suggestions=final_follow_ups,
+                confidence_note=confidence_note,
+            )
+
         return LegalAskResponse(
             query=payload.query,
-            detected_language=detected_lang,
-            answer=llm_output["answer"],
+            detected_language=target_lang if multilang_model else detected_lang,
+            answer=final_answer,
             decision_badge=llm_output.get("decision_badge", "Self-help first"),
             sources_found=sources_found,
             citations=verified_citations,
@@ -413,14 +543,14 @@ class LegalAssistantService:
                 sources_found and (deadline_obj or llm_output.get("decision_badge") in {"Advocate advised", "Urgent"})
             ) else [],
             unverified_citations_detected=unverified_pruned,
-            legal_points=llm_output.get("legal_points", []),
-            documents_to_gather=llm_output.get("documents_to_gather", []),
+            legal_points=final_legal_points,
+            documents_to_gather=final_docs,
             facts_to_confirm=facts_to_confirm,
             suggested_next_steps=next_steps,
             deadline=deadline_obj,
             confidence_level=llm_output.get("confidence_level", "HIGH") if sources_found else "LOW",
             confidence_note=confidence_note,
-            follow_up_suggestions=llm_output.get("follow_up_suggestions") or [],
+            follow_up_suggestions=final_follow_ups,
             retrieved_chunks_count=len(retrieved_chunks),
             claim_support=claim_support_stats,
             jurisdiction_notice=jurisdiction_notice if sources_found else None,
@@ -432,5 +562,94 @@ class LegalAssistantService:
             retry_after_seconds=retry_after_seconds,
             is_retryable=is_retryable,
             provider_name=provider_name,
+            understood_query=understood_query,
+            multilanguage_model=multilang_model,
+            assessed_at=datetime.now(timezone.utc),
+        )
+
+    @classmethod
+    async def understand_problem(
+        cls,
+        db: AsyncSession,
+        image_bytes_list: List[Tuple[bytes, str]],
+        query: Optional[str] = None,
+        preferred_language: str = "auto",
+        jurisdiction: Optional[str] = None,
+        current_user: Optional[User] = None,
+        ip_address: Optional[str] = None,
+        user_agent: Optional[str] = None,
+    ) -> ProblemUnderstandResponse:
+        """Use local Qwen 3.5 4B to understand uploaded images & problem, then enrich with grounded RAG."""
+        understanding = await run_in_threadpool(
+            OllamaUnderstandingService.understand_problem_and_images,
+            image_bytes_list,
+            query,
+            preferred_language,
+        )
+
+        rag_answer: Optional[LegalAskResponse] = None
+        if understanding.english_search_query.strip():
+            try:
+                rag_req = LegalAskRequest(
+                    query=understanding.english_search_query.strip()[:2000],
+                    jurisdiction=jurisdiction,
+                    preferred_language=understanding.target_language_code or "en",
+                    max_sources=5,
+                )
+                rag_answer = await cls.ask(
+                    db=db,
+                    payload=rag_req,
+                    current_user=current_user,
+                    ip_address=ip_address,
+                    user_agent=user_agent,
+                    pre_understood_english=understanding.english_search_query.strip(),
+                    pre_detected_language=understanding.detected_language_code,
+                    pre_target_language=understanding.target_language_code,
+                    pre_multilang_model=settings.OLLAMA_MODEL,
+                )
+            except Exception as exc:
+                logger.warning(f"Grounded RAG enrichment skipped after problem understanding: {exc}")
+
+        # Audit metadata-only record (no PII or raw image bytes)
+        try:
+            audit = AuditLog(
+                actor_id=current_user.id if current_user else None,
+                action="LEGAL_AI_MULTIMODAL_UNDERSTAND",
+                entity_type="legal_assistant_understand",
+                entity_id=None,
+                ip_address=ip_address,
+                user_agent=user_agent,
+                payload_snapshot={
+                    "images_processed": len(image_bytes_list),
+                    "detected_language": understanding.detected_language_code,
+                    "target_language": understanding.target_language_code,
+                    "legal_domain": understanding.legal_domain,
+                    "urgency": understanding.urgency,
+                    "rag_sources_found": bool(rag_answer and rag_answer.sources_found),
+                    "model_used": settings.OLLAMA_MODEL,
+                },
+            )
+            db.add(audit)
+            await db.commit()
+        except Exception:
+            await db.rollback()
+
+        return ProblemUnderstandResponse(
+            understanding=understanding.localized_understanding,
+            detected_language=understanding.detected_language_code,
+            detected_language_name=understanding.detected_language_name,
+            target_language=understanding.target_language_code,
+            target_language_name=understanding.target_language_name,
+            document_or_scene_type=understanding.document_or_scene_type,
+            extracted_text=understanding.extracted_text,
+            english_problem_summary=understanding.english_problem_summary,
+            english_search_query=understanding.english_search_query,
+            legal_domain=understanding.legal_domain,
+            urgency=understanding.urgency,  # type: ignore[arg-type]
+            key_entities=ProblemUnderstandEntities(**understanding.key_entities.model_dump()),
+            clarifying_questions=understanding.clarifying_questions,
+            model_used=settings.OLLAMA_MODEL,
+            images_processed=len(image_bytes_list),
+            rag_answer=rag_answer,
             assessed_at=datetime.now(timezone.utc),
         )
